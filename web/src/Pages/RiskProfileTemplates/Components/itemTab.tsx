@@ -94,6 +94,7 @@ const ItemTab = ({
   const [unitFilter, setUnitFilter] = useState<string>();
   const [riskFilter, setRiskFilter] = useState<string>();
   const [activityFilter, setActivityFilter] = useState<string>();
+  const [sesFilter, setSesFilter] = useState<string>();
 
   const [editing, setEditing] = useState<any | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -169,9 +170,10 @@ const ItemTab = ({
         ...((kind === "indicator" || kind === "measure") && riskFilter
           ? { linkedRiskCode: riskFilter }
           : {}),
-        ...(kind === "measure" && activityFilter
+        ...((kind === "measure" || kind === "risk") && activityFilter
           ? { linkedActivityCode: activityFilter }
           : {}),
+        ...(kind === "risk" && sesFilter ? { sesStandard: sesFilter } : {}),
       });
       setRows(response?.data ?? []);
       setTotal(response?.response?.data?.total ?? response?.data?.length ?? 0);
@@ -192,6 +194,7 @@ const ItemTab = ({
     unitFilter,
     riskFilter,
     activityFilter,
+    sesFilter,
     refreshToken,
     post,
     fail,
@@ -225,6 +228,7 @@ const ItemTab = ({
     setUnitFilter(undefined);
     setRiskFilter(undefined);
     setActivityFilter(undefined);
+    setSesFilter(undefined);
   }, [versionId, kind]);
 
   const unarchive = async (row: any) => {
@@ -567,7 +571,7 @@ const ItemTab = ({
                 }))}
               />
             )}
-            {kind === "measure" && (
+            {(kind === "measure" || kind === "risk") && (
               <Select
                 allowClear
                 showSearch
@@ -583,6 +587,29 @@ const ItemTab = ({
                 options={(options?.activities ?? []).map((activity) => ({
                   label: `${activity.code} · ${activity.name ?? activity.description}`,
                   value: activity.code,
+                }))}
+              />
+            )}
+            {kind === "risk" && (
+              <Select
+                allowClear
+                showSearch
+                value={sesFilter}
+                placeholder={t("riskProfileTemplate:filterBySesStandard")}
+                style={{ width: 260 }}
+                // Fifteen standards with long names: typed into, and matched on the
+                // label, because nobody searches for the enum value.
+                optionFilterProp="label"
+                onChange={(value) => {
+                  setSesFilter(value ?? undefined);
+                  setPage(1);
+                }}
+                // The whole SES list, not just the standards in use: an empty result
+                // tells the author that nothing in this version covers that standard,
+                // which is the gap they are usually looking for.
+                options={Object.entries(SES_STANDARD_LABELS).map(([value, label]) => ({
+                  label,
+                  value,
                 }))}
               />
             )}
