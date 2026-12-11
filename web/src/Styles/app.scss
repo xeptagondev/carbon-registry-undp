@@ -699,6 +699,63 @@ body {
   }
 }
 
+// .ant-modal-body centres everything, which leaves shrink-to-fit controls - radio
+// groups, switches, checkboxes - floating in the middle of their row. Dialogs whose
+// body is a form opt out of that for their fields, and keep the centred footer the
+// system's other popups have. Global rather than page-scoped because the dialogs that
+// use it render in a portal, outside their page's container.
+.dialog-form-left {
+  text-align: left;
+
+  .footer {
+    text-align: center;
+  }
+
+  // .ant-modal-body pins every select to a 32px-tall selector. A multiple/tags select
+  // outgrows that as soon as its chips wrap to a second row, and the overflow renders
+  // outside the border and on top of the next field's label. These grow with content.
+  .ant-select-multiple .ant-select-selector {
+    height: auto;
+    min-height: 32px;
+  }
+
+  // The radio group above is flex with space-between, which throws two options to
+  // opposite edges of the dialog. These read as one choice, so they stay together.
+  .ant-radio-group {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    column-gap: 16px;
+  }
+
+  .ant-radio-wrapper {
+    margin-right: 0;
+  }
+}
+
+// A switch sits on its label's line even inside a vertical form, where antd would
+// otherwise stack it underneath. The flex container antd lays the label and control
+// out in is the inner .ant-form-item-row, not .ant-form-item, which is where
+// className lands.
+.inline-switch-item.ant-form-item {
+  .ant-form-item-row {
+    flex-direction: row;
+    align-items: center;
+    column-gap: 12px;
+  }
+
+  .ant-form-item-label {
+    flex: 0 0 auto;
+    padding-bottom: 0;
+  }
+
+  // Beats antd's own .ant-form-vertical .ant-form-item .ant-form-item-control,
+  // which stretches the control to the full row.
+  .ant-form-item-row .ant-form-item-control {
+    flex: 0 0 auto;
+    width: auto;
+  }
+}
+
 .loading-center {
   margin: auto;
   text-align: center;

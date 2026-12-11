@@ -27,10 +27,26 @@ export const TimedPageInfoTitle = ({
   const [displayCycle, setDisplayCycle] = useState(0);
   const [expandedWidth, setExpandedWidth] = useState(245);
   const messageRef = useRef<HTMLSpanElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const infoRef = useRef<HTMLDivElement>(null);
 
+  // The pill is as wide as its one line of text, but never wider than the room left
+  // between the title and the right edge of the header. Without that ceiling a long
+  // description runs out past the pill and off the page; with it the text is clipped
+  // to an ellipsis instead, and stays readable through the button's tooltip and the
+  // live region below.
   useLayoutEffect(() => {
-    if (!messageRef.current) return;
-    setExpandedWidth(Math.min(Math.ceil(messageRef.current.scrollWidth) + 34, 900));
+    const measure = () => {
+      if (!messageRef.current || !containerRef.current || !infoRef.current) return;
+      const available =
+        containerRef.current.clientWidth - infoRef.current.offsetLeft - 8;
+      const wanted = Math.ceil(messageRef.current.scrollWidth) + 34;
+      setExpandedWidth(Math.max(24, Math.min(wanted, available)));
+    };
+
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, [description]);
 
   useEffect(() => {
@@ -55,9 +71,10 @@ export const TimedPageInfoTitle = ({
   };
 
   return (
-    <div className={`${titleClassName} timed-page-info-title`}>
+    <div ref={containerRef} className={`${titleClassName} timed-page-info-title`}>
       <span>{title}</span>
       <div
+        ref={infoRef}
         className={`timed-page-info timed-page-info--${pageInfoState}`}
         style={{
           '--timed-page-info-expanded-width': `${expandedWidth}px`,

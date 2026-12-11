@@ -22,6 +22,7 @@ export abstract class LedgerDBInterface {
   public ledgerName: string;
   public projectTable: string;
   public creditBlocksTable: string;
+  public riskProfileTemplateTable: string;
 
   abstract createTable(tableName?: string): Promise<void>;
 

@@ -17,6 +17,7 @@ import {
   UnorderedListOutlined,
   UserOutlined,
   SwapOutlined,
+  SafetyCertificateOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { LayoutSiderProps } from "../../Definitions/Definitions/layout.sider.definitions";
@@ -122,6 +123,21 @@ const LayoutSider = (props: LayoutSiderProps) => {
     );
   }
 
+  // Safeguards (SES). Read for the whole DNA block including ViewOnly and Manager, as the
+  // backend CASL grant is; authoring is gated inside the pages, not here. Only the Risk
+  // Profile Template child exists in step 1 - the project-side Risk Register arrives with
+  // step 2.
+  const safeguardItems: MenuItem[] = [];
+  if (isDna) {
+    safeguardItems.push(
+      getItem(
+        t("nav:riskProfileTemplate"),
+        "safeguards/riskProfileTemplate",
+        <FileTextOutlined />
+      )
+    );
+  }
+
   const items: MenuItem[] = [
     getItem(t("nav:dashboard"), "dashboard", <DashboardOutlined />),
     getItem(
@@ -155,6 +171,16 @@ const LayoutSider = (props: LayoutSiderProps) => {
     // ReportingComponent, not here).
     ...(isDna
       ? [getItem(t("nav:aefReports"), "reports", <Icon.ClipboardData />)]
+      : []),
+    ...(isDna
+      ? [
+          getItem(
+            t("nav:safeguardSes"),
+            "safeguards",
+            <SafetyCertificateOutlined />,
+            safeguardItems
+          ),
+        ]
       : []),
     getItem(t("nav:companies"), "companyManagement/viewAll", <ShopOutlined />),
     getItem(t("nav:users"), "userManagement/viewAll", <UserOutlined />),

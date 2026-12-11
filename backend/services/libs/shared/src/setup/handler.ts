@@ -192,6 +192,12 @@ export const handler: Handler = async (event) => {
 
     await ledgerModule.createTable("overall");
     await ledgerModule.createIndex("txId", "overall");
+
+    // Safeguards: published risk profile template versions. The record carries a `txId`
+    // field because PgSqlLedgerService.getUniqueIndex falls through to data->>'txId' for
+    // any table it does not know by name - without it, fetchRecords returns nothing.
+    await ledgerModule.createTable("risk_profile_template");
+    await ledgerModule.createIndex("txId", "risk_profile_template");
     const creditOverall = new CreditOverall();
     creditOverall.credit = 0;
     creditOverall.txId = event["systemCountryCode"];

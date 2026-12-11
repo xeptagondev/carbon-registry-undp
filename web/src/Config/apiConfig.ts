@@ -199,6 +199,42 @@ export const API_PATHS = {
   AEF_V2_SUBMIT: `national/aefV2/submit`,
   AEF_V2_DOWNLOAD: `national/aefV2/download`,
   AEF_V2_CONFIG: `national/aefV2/config`,
+  // SAFEGUARD (SES) - Risk Profile Template (step 1).
+  // Item routes take the kind as a path segment: activity | risk | measure | indicator.
+  RPT_QUERY: "national/riskProfileTemplate/query",
+  RPT_GET: (templateId: string, versionId?: string) =>
+    `national/riskProfileTemplate/get?templateId=${templateId}` +
+    (versionId ? `&versionId=${versionId}` : ""),
+  RPT_SECTORS_AVAILABLE: "national/riskProfileTemplate/sectors/available",
+  RPT_CREATE: "national/riskProfileTemplate/create",
+  RPT_VERSIONS: (templateId: string) =>
+    `national/riskProfileTemplate/version/query?templateId=${templateId}`,
+  RPT_CREATE_DRAFT: "national/riskProfileTemplate/version/createDraft",
+  RPT_PUBLISH_PREVIEW: (templateId: string, versionId?: string) =>
+    `national/riskProfileTemplate/version/publishPreview?templateId=${templateId}` +
+    (versionId ? `&versionId=${versionId}` : ""),
+  RPT_PUBLISH: "national/riskProfileTemplate/version/publish",
+  RPT_DISCARD_DRAFT: "national/riskProfileTemplate/version/discardDraft",
+  RPT_RELEASE_NOTE: "national/riskProfileTemplate/version/releaseNote",
+  RPT_ITEM_QUERY: (kind: string) =>
+    `national/riskProfileTemplate/item/${kind}/query`,
+  RPT_ITEM_GET: (kind: string, id: string) =>
+    `national/riskProfileTemplate/item/${kind}/get?id=${id}`,
+  RPT_ITEM_OPTIONS: (versionId: string) =>
+    `national/riskProfileTemplate/item/options?versionId=${versionId}`,
+  RPT_ITEM_CREATE: (kind: string) => `national/riskProfileTemplate/${kind}/create`,
+  RPT_ITEM_UPDATE: (kind: string) => `national/riskProfileTemplate/${kind}/update`,
+  RPT_ITEM_ARCHIVE: "national/riskProfileTemplate/item/archive",
+  RPT_ITEM_UNARCHIVE: "national/riskProfileTemplate/item/unarchive",
+  RPT_INDICATOR_ORDER: "national/riskProfileTemplate/risk/indicatorOrder",
+  RPT_REVIEW_QUERY: "national/riskProfileReviewQueue/query",
+  RPT_REVIEW_GET: (entryId: string) =>
+    `national/riskProfileReviewQueue/get?entryId=${entryId}`,
+  RPT_REVIEW_PENDING_COUNT: (templateId?: string) =>
+    `national/riskProfileReviewQueue/pendingCount` +
+    (templateId ? `?templateId=${templateId}` : ""),
+  RPT_REVIEW_ADD: "national/riskProfileReviewQueue/addToDraft",
+  RPT_REVIEW_REJECT: "national/riskProfileReviewQueue/reject",
   // COOPERATIVE APPROACH
   CA_HOST_PARTY: "national/cooperativeApproach/hostParty",
   AEF_HOST_PARTY: `national/cooperativeApproach/hostParty`

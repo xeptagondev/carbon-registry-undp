@@ -27,6 +27,7 @@ export class PgSqlLedgerService implements LedgerDBInterface {
   public overallTableName: string;
   public companyTableName: string;
   public creditBlocksTable: string;
+  public riskProfileTemplateTable: string;
   public projectTable: string;
   public ledgerName: string;
   private dbCon: Pool;
@@ -42,6 +43,9 @@ export class PgSqlLedgerService implements LedgerDBInterface {
     this.projectTable = configService.get<string>("ledger.projectTable");
     this.creditBlocksTable = configService.get<string>(
       "ledger.creditBlocksTable"
+    );
+    this.riskProfileTemplateTable = configService.get<string>(
+      "ledger.riskProfileTemplateTable"
     );
 
     let dbc = this.configService.get<any>("database");

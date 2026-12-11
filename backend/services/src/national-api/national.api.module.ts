@@ -18,6 +18,8 @@ import { CreditTransactionsManagementController } from "./credit.transactions.ma
 import { AefV2Controller } from "./aef-v2.controller";
 import { AefV2SchedulerService } from "./aef-v2.scheduler";
 import { CooperativeApproachController } from "./cooperative-approach.controller";
+import { RiskProfileTemplateController } from "./risk-profile-template.controller";
+import { RiskProfileReviewQueueController } from "./risk-profile-review-queue.controller";
 import { CorrespondingAdjustmentController } from "./corresponding-adjustment.controller";
 import { InitialReportController } from "./initial-report.controller";
 import { ItmoAccountController } from "./itmo-account.controller";
@@ -47,6 +49,8 @@ import { CadTrustSyncController } from "./cadtrust-sync.controller";
     CreditTransactionsManagementController,
     AefV2Controller,
     CooperativeApproachController,
+    RiskProfileTemplateController,
+    RiskProfileReviewQueueController,
     CorrespondingAdjustmentController,
     InitialReportController,
     ItmoAccountController,

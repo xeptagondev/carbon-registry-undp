@@ -1,0 +1,104 @@
+@use '../../Styles/variables.scss';
+
+.risk-profile-template-container {
+  padding: 0 24px;
+
+  .title-bar {
+    margin-bottom: 24px;
+
+    .body-title {
+      font-size: 1.2rem;
+      font-weight: 500;
+      color: variables.$primary-color;
+    }
+
+    .body-sub-title {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: variables.$body-text-color;
+    }
+  }
+
+  .content-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 24px;
+  }
+
+  .muted {
+    color: variables.$body-text-color;
+    opacity: 0.6;
+  }
+
+  // The footer list of sectors a project cannot yet load a risk profile for. Deliberately
+  // quiet: it is context, not a warning.
+  .sectors-without-template {
+    margin-top: 16px;
+    font-size: 0.75rem;
+    color: variables.$body-text-color;
+  }
+
+  // The thin line under the editor header: who last saved the draft, and the ledger
+  // reference of the last PUBLISHED version. Drafts are never written to the ledger, so
+  // there is deliberately nothing to show there for the draft itself.
+  .editor-status-bar {
+    margin-top: 8px;
+    display: flex;
+    gap: 16px;
+    font-size: 0.75rem;
+    color: variables.$body-text-color;
+
+    .ledger-reference {
+      font-family: monospace;
+      max-width: 420px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .row-archived {
+    opacity: 0.55;
+  }
+
+  // Solid red, the same colour as the Archive and Discard draft buttons, so the state
+  // reads at a glance rather than as one more grey tag among the codes and standards.
+  .archived-tag {
+    border-color: variables.$error-color;
+    color: variables.$error-color;
+    // The row around it is dimmed to 0.55 to mark it archived. The tag is the label for
+    // that dimming, so it stays at full strength - dimming it too is what made it hard
+    // to see in the first place.
+    opacity: 1;
+  }
+
+  .indicator-order-select {
+    .ordered-tags {
+      margin-top: 8px;
+    }
+
+    .ordered-tag {
+      padding: 2px 4px;
+
+      .order-index {
+        display: inline-block;
+        min-width: 16px;
+        text-align: center;
+        font-weight: 600;
+        opacity: 0.6;
+      }
+    }
+  }
+
+  .review-queue-tab {
+    p.muted {
+      margin-bottom: 16px;
+    }
+  }
+
+  .modal-help {
+    font-size: 0.8rem;
+    color: variables.$body-text-color;
+    margin-bottom: 12px;
+  }
+}
