@@ -77,6 +77,7 @@
   "unit": "Unité",
   "filterByUnit": "Filtrer par unité",
   "filterByActivity": "Filtrer par activité",
+  "filterBySesStandard": "Filtrer par norme SES",
   "filterByRisk": "Filtrer par risque",
   "selectUnit": "Sélectionner une unité",
   "target": "Cible",

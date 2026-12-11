@@ -315,28 +315,52 @@ export class RiskProfileItemService {
       );
     }
 
-    // A measure reaches an activity only through the risks it addresses, so this one is
-    // two hops: measure -> link -> risk -> the risk's activity. Archived risks count as
-    // a path: the measure is still attached to them, and hiding it here would make the
-    // filter disagree with the Linked Risks column beside it.
+    // Belonging to an activity means something different per kind, so the two cases are
+    // genuinely different SQL rather than one query with a switch in it.
     if (dto?.linkedActivityCode) {
-      if (resolved !== "measure") {
-        throw this.err(
-          "cannotFilterByActivity",
-          [KINDS[resolved].label],
-          HttpStatus.BAD_REQUEST
-        );
-      }
-      qb.andWhere(
-        `EXISTS (SELECT 1 FROM "risk_profile_risk_measure_link" "al"
+      if (resolved === "risk") {
+        // A risk names its activity on the row - exactly one, always set.
+        qb.andWhere(`"${table}"."activityCode" = :linkedActivityCode`, {
+          linkedActivityCode: dto.linkedActivityCode,
+        });
+      } else if (resolved === "measure") {
+        // A measure reaches an activity only through the risks it addresses, so this is
+        // two hops: measure -> link -> risk -> the risk's activity. Archived risks count
+        // as a path: the measure is still attached to them, and hiding it here would
+        // make the filter disagree with the Linked Risks column beside it.
+        qb.andWhere(
+          `EXISTS (SELECT 1 FROM "risk_profile_risk_measure_link" "al"
             JOIN "risk_profile_risk" "ar"
               ON "ar"."versionId" = "al"."versionId"
              AND "ar"."code" = "al"."riskCode"
             WHERE "al"."versionId" = "${table}"."versionId"
               AND "al"."measureCode" = "${table}"."code"
               AND "ar"."activityCode" = :linkedActivityCode)`,
-        { linkedActivityCode: dto.linkedActivityCode }
-      );
+          { linkedActivityCode: dto.linkedActivityCode }
+        );
+      } else {
+        throw this.err(
+          "cannotFilterByActivity",
+          [KINDS[resolved].label],
+          HttpStatus.BAD_REQUEST
+        );
+      }
+    }
+
+    // sesStandards is an enum array, so this is membership rather than equality. The
+    // value is enum-validated on the DTO and bound, and the cast is needed because the
+    // array's element type is the Postgres enum, not text.
+    if (dto?.sesStandard) {
+      if (resolved !== "risk") {
+        throw this.err(
+          "cannotFilterBySesStandard",
+          [KINDS[resolved].label],
+          HttpStatus.BAD_REQUEST
+        );
+      }
+      qb.andWhere(`:sesStandard = ANY("${table}"."sesStandards"::text[])`, {
+        sesStandard: dto.sesStandard,
+      });
     }
 
     if (dto?.sort?.key) {

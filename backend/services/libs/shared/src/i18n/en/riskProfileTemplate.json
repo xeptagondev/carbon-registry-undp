@@ -18,6 +18,7 @@
   "cannotSortBy": "{} is not a column a {} list can be sorted by.",
   "cannotFilterByRisk": "A {} list cannot be filtered by linked risk.",
   "cannotFilterByActivity": "A {} list cannot be filtered by activity.",
+  "cannotFilterBySesStandard": "A {} list cannot be filtered by SES standard.",
   "itemNotFound": "{} {} not found in this template version.",
   "unknownCodes": "{} {} do not exist in this template version, or have been archived.",
   "archiveReasonRequired": "A reason is required when archiving {}.",
