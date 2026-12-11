@@ -109,6 +109,16 @@
   }
 
   &--expanded &__message {
+    // Stay inside the pill the script sized for us. The text is one nowrap line, so
+    // anything longer than the room available is cut with an ellipsis rather than
+    // spilling over the pill's edge and off the page.
+    max-width: calc(var(--timed-page-info-expanded-width, 245px) - 34px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    // text-overflow needs a block box, not the flex one the base rule gives it, so the
+    // line is centred with line-height instead of align-items.
+    display: block;
+    line-height: 30px;
     opacity: 1;
     transform: translateX(0);
     transition-delay: 120ms;
@@ -146,16 +156,8 @@
     flex-wrap: wrap;
   }
 
-  .timed-page-info--expanded {
-    &::before {
-      max-width: calc(100vw - 32px);
-    }
-
-    .timed-page-info__message {
-      max-width: calc(100vw - 70px);
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+  .timed-page-info--expanded::before {
+    max-width: calc(100vw - 32px);
   }
 }
 

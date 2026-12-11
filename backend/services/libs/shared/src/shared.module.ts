@@ -29,6 +29,7 @@ import { AefV2RegistryModule } from "./aef-v2-registry/aef-v2-registry.module";
 import { CooperativeApproachModule } from "./cooperative-approach/cooperative-approach.module";
 import { CorrespondingAdjustmentModule } from "./corresponding-adjustment/corresponding-adjustment.module";
 import { InitialReportModule } from "./initial-report/initial-report.module";
+import { RiskProfileTemplateModule } from "./risk-profile-template/risk-profile-template.module";
 import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
 
 @Module({
@@ -63,6 +64,7 @@ import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
     CorrespondingAdjustmentModule,
     InitialReportModule,
     ItmoAccountModule,
+    RiskProfileTemplateModule,
   ],
   providers: [SharedService],
   exports: [
@@ -97,6 +99,7 @@ import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
     CorrespondingAdjustmentModule,
     InitialReportModule,
     ItmoAccountModule,
+    RiskProfileTemplateModule,
   ],
 })
 export class SharedModule {}

@@ -51,6 +51,8 @@ import { CreditBlockListPage } from "./Pages/CreditPages/creditBlockListPage";
 import { CreditHistoryViewPage } from "./Pages/CreditPages/creditHistoryViewPage";
 import Reports from "./Pages/Reports/Reports";
 import CooperativeApproaches from "./Pages/CooperativeApproaches/cooperativeApproaches";
+import RiskProfileTemplateList from "./Pages/RiskProfileTemplates/riskProfileTemplateList";
+import RiskProfileTemplateEditor from "./Pages/RiskProfileTemplates/riskProfileTemplateEditor";
 import AddCooperativeApproach from "./Pages/CooperativeApproaches/addCooperativeApproach";
 import CooperativeApproachDetails from "./Pages/CooperativeApproaches/cooperativeApproachDetails";
 import CaManagement from "./Pages/CorrespondingAdjustment/caManagement";
@@ -199,6 +201,23 @@ const App = () => {
                     path="/credits/historyView"
                     element={<CreditHistoryViewPage />}
                   />
+                  {/* Safeguards (SES). Step 1 is the registry-admin Risk Profile
+                      Template; the project-side Risk Register joins it in step 2. */}
+                  <Route
+                    path="/safeguards"
+                    element={
+                      <CustomLayout selectedKey="safeguards/riskProfileTemplate" />
+                    }
+                  >
+                    <Route
+                      path="riskProfileTemplate"
+                      element={<RiskProfileTemplateList />}
+                    />
+                    <Route
+                      path="riskProfileTemplate/:templateId"
+                      element={<RiskProfileTemplateEditor />}
+                    />
+                  </Route>
                   <Route
                     path="/cooperativeApproaches"
                     element={

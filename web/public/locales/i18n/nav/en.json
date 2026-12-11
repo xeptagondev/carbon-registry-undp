@@ -34,5 +34,7 @@
   "credits": "Credits",
   "hbarCreditsBalance": "HBAR Balance",
   "organization": "Organisation",
-  "user": "User"
+  "user": "User",
+  "safeguardSes": "Safeguards (SES)",
+  "riskProfileTemplate": "Risk Profile Templates"
 }

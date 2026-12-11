@@ -34,6 +34,8 @@ import { CreditAuditLogViewEntity } from "../view-entities/creditAuditLog.view.e
 import { DocumentEntity } from "../entities/document.entity";
 import { ProjectEntity } from "../entities/projects.entity";
 import { CooperativeApproach } from "../entities/cooperative.approach.entity";
+import { RiskProfileTemplate } from "../entities/risk.profile.template.entity";
+import { RiskProfileReviewQueueEntry } from "../entities/risk.profile.review.queue.entry.entity";
 import { CorrespondingAdjustment } from "../entities/corresponding.adjustment.entity";
 import { InitialReport } from "../entities/initial.report.entity";
 import { ItmoAccount } from "../entities/itmo.account.entity";
@@ -171,6 +173,9 @@ export class CaslAbilityFactory {
         can(Action.Read, CooperativeApproach);
         can(Action.Read, CorrespondingAdjustment);
         can(Action.Read, InitialReport);
+        // UNDP SES risk profile templates. Read for the whole DNA block including
+        // ViewOnly; authoring is Root/Admin only, below.
+        can(Action.Read, RiskProfileTemplate);
         // Dec 2/CMA.3 Annex para 29: DNA has full visibility into the
         // Party's ITMO accounts (holding + retirement + cancellation
         // buckets) so AEF Holdings reports can be produced.
@@ -200,6 +205,10 @@ export class CaslAbilityFactory {
           can(Action.Manage, CorrespondingAdjustment);
           can(Action.Manage, InitialReport);
           can(Action.Manage, AefReport);
+          can(Action.Manage, RiskProfileTemplate);
+          // A separate subject from the template itself, so that a role which may read
+          // templates does not thereby see developers' submitted "Other" entries.
+          can(Action.Manage, RiskProfileReviewQueueEntry);
         }
 
         if (user.role === Role.Root) {
@@ -250,6 +259,10 @@ export class CaslAbilityFactory {
         can(Action.Read, ProjectEntity);
         can(Action.Read, DocumentEntity);
         can(Action.Read, CooperativeApproach);
+        // Read only: a certifier reviews the published template a report was written
+        // against. CASL cannot express "but never a Draft version", because that is the
+        // status of a row in another table - the version/export endpoint enforces it.
+        can(Action.Read, RiskProfileTemplate);
         can([Action.Read], ProgrammeDocument);
         can(Action.Read, Programme, {
           currentStage: { $in: [ProgrammeStage.AUTHORISED] },
@@ -283,6 +296,9 @@ export class CaslAbilityFactory {
         can(Action.Read, ProjectEntity);
         can(Action.Read, DocumentEntity);
         can(Action.Read, CooperativeApproach);
+        // Read only, and never a Draft version - see the certifier block above. Step 2
+        // adds the project-side risk register that consumes what is read here.
+        can(Action.Read, RiskProfileTemplate);
         // can(Action.Read, Programme, {
         //   currentStage: { $eq: ProgrammeStage.AUTHORISED },
         // });

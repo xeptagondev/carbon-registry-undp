@@ -22,5 +22,7 @@
   "support": "Financement",
   "nationalAccounting": "Comptabilité Nationale",
   "retirements": "Retraits",
-  "settings": "Paramètres"
+  "settings": "Paramètres",
+  "safeguardSes": "Safeguards (SES)",
+  "riskProfileTemplate": "Risk Profile Templates"
 }

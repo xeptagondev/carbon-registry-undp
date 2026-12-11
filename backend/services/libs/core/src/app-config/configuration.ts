@@ -72,6 +72,10 @@ export default () => ({
     companyTable: "company",
     projectTable: "project",
     creditBlocksTable: "credit_blocks",
+    // Safeguards: one record per PUBLISHED risk profile template version. Drafts are
+    // never written here - the operational DB is the system of record for them, so the
+    // editor stays read-your-writes consistent.
+    riskProfileTemplateTable: "risk_profile_template",
   },
   email: {
     service: emailService,

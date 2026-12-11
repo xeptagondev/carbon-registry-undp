@@ -15,6 +15,7 @@ export class QLDBLedgerService implements LedgerDBInterface {
   public companyTableName: string;
   public projectTable: string;
   public creditBlocksTable: string;
+  public riskProfileTemplateTable: string;
   public ledgerName: string;
   private driver: QldbDriver;
 
@@ -29,6 +30,9 @@ export class QLDBLedgerService implements LedgerDBInterface {
     this.projectTable = configService.get<string>("ledger.projectTable");
     this.creditBlocksTable = configService.get<string>(
       "ledger.creditBlocksTable"
+    );
+    this.riskProfileTemplateTable = configService.get<string>(
+      "ledger.riskProfileTemplateTable"
     );
     logger.log("QLDB Ledger init ", this.ledgerName);
   }
