@@ -321,3 +321,15 @@ export const appendixDataMapToFields = (vals: any) => {
 
   return tempValues;
 };
+
+export const safeguardsScreeningDataMapToFields = (vals: any) => {
+  if (vals === undefined) return;
+
+  const tempValues = {
+    overallRiskCategory: vals?.overallRiskCategory,
+    screeningDocument: mapBase64ToFields(vals?.screeningDocument),
+    screeningSummary: vals?.screeningSummary,
+  };
+
+  return tempValues;
+};

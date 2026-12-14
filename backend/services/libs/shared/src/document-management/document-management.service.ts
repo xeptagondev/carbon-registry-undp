@@ -26,6 +26,7 @@ import { toStorageKey } from "../file-handler/storage-key";
 import { plainToClass, plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { DocType } from "../enum/document.type";
+import { OverallRiskCategory } from "../enum/overall.risk.category.enum";
 import { UserService } from "../user/user.service";
 import { DocumentQueryDto } from "../dto/document.query.dto";
 import { ActivityEntity } from "../entities/activity.entity";
@@ -820,6 +821,31 @@ export class DocumentManagementService {
     }
   }
 
+  // The safeguards screening arrives inside BaseDocumentDto.data, which is untyped `any` and so
+  // never reaches class-validator. Without this the OverallRiskCategory enum would only document
+  // the vocabulary, and any string a client sent would be stored verbatim in the document's jsonb
+  // - unreadable later by anything that maps the category onto the SESP tiers.
+  //
+  // Absent is allowed: a document saved before the safeguards section existed carries no
+  // screening, and the step is optional on the API even though the form requires it.
+  private validateOverallRiskCategory(safeguardsScreening: any) {
+    const category = safeguardsScreening?.overallRiskCategory;
+
+    if (category === undefined || category === null || category === "") {
+      return;
+    }
+
+    const allowed = Object.values(OverallRiskCategory) as string[];
+    if (!allowed.includes(category)) {
+      throw new HttpException(
+        `Invalid overall risk category "${category}". Expected one of: ${allowed.join(
+          ", "
+        )}.`,
+        HttpStatus.BAD_REQUEST
+      );
+    }
+  }
+
   private async createPDD(pddData: any, projectRefId: string) {
     const additionalDocumentFields = [
       {
@@ -883,6 +909,20 @@ export class DocumentManagementService {
         }
       }
     }
+
+    this.validateOverallRiskCategory(pddData?.safeguardsScreening);
+
+    if (
+      pddData?.safeguardsScreening?.screeningDocument &&
+      pddData.safeguardsScreening.screeningDocument.length > 0
+    ) {
+      const docUrls = await this.uploadDocuments(
+        DocType.PDD_SAFEGUARDS_SCREENING_DOCUMENT,
+        projectRefId,
+        pddData.safeguardsScreening.screeningDocument
+      );
+      pddData.safeguardsScreening.screeningDocument = docUrls;
+    }
   }
 
   private async createValidationReport(
@@ -899,6 +939,25 @@ export class DocumentManagementService {
         validationData.appendix.appendix1Documents
       );
       validationData.appendix.appendix1Documents = docUrls;
+    }
+
+    this.validateOverallRiskCategory(validationData?.safeguardsScreening);
+
+    // The validator does not upload a screening document today: the value that comes back here
+    // is the PDD's own file, carried through the form as the URL the file-url interceptor wrote
+    // on the way out. uploadDocuments is what turns it back into a storage key - uploadDocument
+    // sees a non-data-URI and returns toStorageKey(data). Going through it anyway also means a
+    // future "validator uploads their own" change needs no edit here.
+    if (
+      validationData?.safeguardsScreening?.screeningDocument &&
+      validationData.safeguardsScreening.screeningDocument.length > 0
+    ) {
+      const docUrls = await this.uploadDocuments(
+        DocType.VALIDATION_SAFEGUARDS_SCREENING_DOCUMENT,
+        projectRefId,
+        validationData.safeguardsScreening.screeningDocument
+      );
+      validationData.safeguardsScreening.screeningDocument = docUrls;
     }
   }
 

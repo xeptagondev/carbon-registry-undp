@@ -57,7 +57,7 @@ const ValidationOpinion = (props: ValidationStepsProps) => {
 
   return (
     <>
-      {current === 7 && (
+      {current === 8 && (
         <div>
           <div className="val-report-step-form-container">
             <Form

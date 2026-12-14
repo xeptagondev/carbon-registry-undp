@@ -12,7 +12,7 @@ const ApprovalAndAuthoriziation = (props: CustomStepsProps) => {
   };
   return (
     <>
-      {current === 6 && (
+      {current === 7 && (
         <div>
           <div className="step-form-container">
             <Form

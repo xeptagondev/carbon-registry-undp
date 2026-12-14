@@ -20,11 +20,13 @@ import {
   descriptionOfProjectActivityDataMapToFields,
   environmentImpactsDataMaptoFields,
   localStakeholderConsultationDataMaptoFields,
+  safeguardsScreeningDataMapToFields,
   startDateCreditingPeriodDataMapToFields,
 } from './viewDataMap';
 import { Loading } from '../Loading/loading';
 import { FormMode } from '../../Definitions/Enums/formMode.enum';
 import ApprovalAndAuthoriziation from './ApprovalAndAuthoriziation';
+import SafeguardsScreening from './SafeguardsScreening';
 import StartDateCreditingPeriod from './StartDateCreditingPeriod';
 import { API_PATHS } from '../../Config/apiConfig';
 import { DocumentEnum } from '../../Definitions/Enums/document.enum';
@@ -103,6 +105,7 @@ const StepperComponent = (props: any) => {
   const [form6] = useForm();
   const [form7] = useForm();
   const [form8] = useForm();
+  const [form9] = useForm();
 
   const next = () => {
     if (current === 0) {
@@ -227,6 +230,11 @@ const StepperComponent = (props: any) => {
               data?.data.localStakeholderConsultation
             );
             form6.setFieldsValue(localStakeholderConsultation);
+
+            const safeguardsScreening = safeguardsScreeningDataMapToFields(
+              data?.data?.safeguardsScreening
+            );
+            form9.setFieldsValue(safeguardsScreening);
 
             const approvalAndAuthorization = approvalAndAuthorizationDataMapToFields(
               data?.data.approvalAndAuthorization
@@ -437,6 +445,25 @@ const StepperComponent = (props: any) => {
       title: (
         <div className="stepper-title-container">
           <div className="step-count">06</div>
+          <div className="title">{t('PDD:safeguardsScreeningTitle')}</div>
+        </div>
+      ),
+      description: (
+        <SafeguardsScreening
+          next={next}
+          prev={prev}
+          form={form9}
+          current={current}
+          t={t}
+          handleValuesUpdate={handleValuesUpdate}
+          disableFields={disableFields}
+        />
+      ),
+    },
+    {
+      title: (
+        <div className="stepper-title-container">
+          <div className="step-count">07</div>
           <div className="title">{t('PDD:form07Title')}</div>
         </div>
       ),
@@ -455,7 +482,7 @@ const StepperComponent = (props: any) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">07</div>
+          <div className="step-count">08</div>
           <div className="title">{t('PDD:form08Title')}</div>
         </div>
       ),

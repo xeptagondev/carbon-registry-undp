@@ -397,7 +397,7 @@ const Step08 = (props: CustomStepsProps) => {
 
   return (
     <>
-      {current === 7 && (
+      {current === 8 && (
         <div>
           <div className="step-form-container">
             {state?.mode === FormMode.VERIFY && (
