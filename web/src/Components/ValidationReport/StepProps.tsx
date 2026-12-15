@@ -15,6 +15,9 @@ export interface ValidationStepsProps {
   existingFormValues?: any;
   formMode?: FormMode;
   disableFields?: boolean;
+  // False when the PDD this report validates predates the safeguards screening section, so the
+  // screening step lets the validator enter the screening instead of showing it read-only.
+  pddScreeningAvailable?: boolean;
   documentId?: string; 
   handleLoading?: (val: boolean) => void;
 }

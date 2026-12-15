@@ -372,5 +372,18 @@
   "reject": "Reject",
   "approveMessage": "Are you sure you want to approve this Validation report?",
   "declineMessage": "Are you sure you want to reject this Validation report?",
-  "atLeastOneInvolvementRequired":"At least one involvement must be selected"
+  "atLeastOneInvolvementRequired": "At least one involvement must be selected",
+  "safeguardsScreeningTitle": "Safeguards - Social and Environmental Screening",
+  "overallRiskCategory": "Overall Risk Category",
+  "screeningDocument": "Screening Document",
+  "screeningSummary": "Social and Environmental Screening Summary",
+  "select": "Select",
+  "riskCategory": {
+    "low": "Low",
+    "moderate": "Moderate",
+    "substantial": "Substantial",
+    "high": "High"
+  },
+  "remarksOptional": "Remarks (Optional)",
+  "noPddScreeningNotice": "This project's design document was submitted before the social and environmental screening section existed, so there is nothing to confirm. Record the screening here instead."
 }

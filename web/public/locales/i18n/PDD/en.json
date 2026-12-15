@@ -227,5 +227,16 @@
   "approveMessage": "Are you sure you want to approve this Project Design Document?",
   "approve": "approve",
   "pddSubmitSuccess": "Project Design Document has been edited successfully",
-  "pddEditSuccess": "Project Design Document has been submitted successfully"
+  "pddEditSuccess": "Project Design Document has been submitted successfully",
+  "safeguardsScreeningTitle": "Safeguards - Social and Environmental Screening",
+  "overallRiskCategory": "Overall Risk Category",
+  "screeningDocument": "Screening Document",
+  "screeningSummary": "Social and Environmental Screening Summary",
+  "select": "Select",
+  "riskCategory": {
+    "low": "Low",
+    "moderate": "Moderate",
+    "substantial": "Substantial",
+    "high": "High"
+  }
 }

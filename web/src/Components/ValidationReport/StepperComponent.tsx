@@ -10,6 +10,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import ValidationMethodology from "./ValidationMethodology";
 import ValidationOpinion from "./ValidationOpinion";
+import SafeguardsScreening from "./SafeguardsScreening";
 import ValidationReportAppendix from "./ValidationReportAppendix";
 
 import { FormMode } from "../../Definitions/Enums/formMode.enum";
@@ -29,12 +30,14 @@ import {
   ghgProjectDescriptionMapDataToFields,
   internalQualityControlMapDataToFields,
   meansOfValidationMapDataToFields,
+  safeguardsScreeningMapDataToFields,
   validationFindingsMapDataToFields,
   validationMethodologyMapDataToFields,
   validationOpinionMapDataToFields,
   validationReportAppendixMapDataToFields,
 } from "./viewDataMap";
 import { mapBase64ToFields } from "../../Utils/mapBase64ToFields";
+import { hasSafeguardsScreening } from "./validationReportHelper";
 import { INF_SECTORAL_SCOPE } from "../AddNewProgramme/ProgrammeCreationComponent";
 import { toMoment } from "../../Utils/convertTime";
 import { safeClone } from "../../Utils/deepCopy";
@@ -132,7 +135,7 @@ const StepperComponent = (props: any) => {
 
   const next = () => {
     if (
-      current === 8 &&
+      current === 9 &&
       (state?.mode === FormMode.VIEW || state?.mode === FormMode.VERIFY)
     ) {
       navigateToDetailsPage();
@@ -154,6 +157,11 @@ const StepperComponent = (props: any) => {
 
   const [countries, setCountries] = useState<[]>([]);
   const [projectCategory, setProjectCategory] = useState<string>("");
+  // Whether a safeguards screening reached this report at all - from the PDD on create, from
+  // the saved report afterwards. False for PDDs that predate the screening section, which makes
+  // the screening step editable so the validator can record one.
+  const [pddScreeningAvailable, setPddScreeningAvailable] =
+    useState<boolean>(false);
 
   const [form1] = useForm();
   const [form2] = useForm();
@@ -164,6 +172,7 @@ const StepperComponent = (props: any) => {
   const [form7] = useForm();
   const [form8] = useForm();
   const [form9] = useForm();
+  const [form10] = useForm();
 
   const fetchAndSetProgrammeData = async (programId: any) => {
     setLoading(true);
@@ -293,6 +302,25 @@ const StepperComponent = (props: any) => {
             })
           ),
       });
+
+      // The screening summary and document are the PDD's and shown read-only; the validator
+      // supplies only their own risk category and remarks. A PDD from before the safeguards
+      // section carries none, and the step turns editable instead.
+      setPddScreeningAvailable(
+        hasSafeguardsScreening(pddData?.data?.safeguardsScreening)
+      );
+      form10.setFieldsValue({
+        // Prefilled from the PDD as the validator's starting point, but editable: confirming
+        // the developer's category is the common case, changing it is the whole reason the two
+        // are stored separately.
+        overallRiskCategory:
+          pddData?.data?.safeguardsScreening?.overallRiskCategory,
+        screeningSummary:
+          pddData?.data?.safeguardsScreening?.screeningSummary,
+        screeningDocument: mapBase64ToFields(
+          pddData?.data?.safeguardsScreening?.screeningDocument
+        ),
+      });
     }
 
     setLoading(false);
@@ -382,6 +410,14 @@ const StepperComponent = (props: any) => {
                 data.data?.internalQualityControl
               );
             form7.setFieldsValue(internalQualityControl);
+
+            const safeguardsScreening = safeguardsScreeningMapDataToFields(
+              data.data?.safeguardsScreening
+            );
+            setPddScreeningAvailable(
+              hasSafeguardsScreening(data.data?.safeguardsScreening)
+            );
+            form10.setFieldsValue(safeguardsScreening);
 
             const validationOpinion = validationOpinionMapDataToFields(
               data.data?.validationOpinion
@@ -555,6 +591,29 @@ const StepperComponent = (props: any) => {
       title: (
         <div className="stepper-title-container">
           <div className="step-count">06</div>
+          <div className="title">
+            {t("validationReport:safeguardsScreeningTitle")}
+          </div>
+        </div>
+      ),
+      description: (
+        <SafeguardsScreening
+          next={next}
+          prev={prev}
+          form={form10}
+          current={current}
+          t={t}
+          handleValuesUpdate={handleValuesUpdate}
+          disableFields={disableFields}
+          pddScreeningAvailable={pddScreeningAvailable}
+          formMode={state?.mode}
+        />
+      ),
+    },
+    {
+      title: (
+        <div className="stepper-title-container">
+          <div className="step-count">07</div>
           <div className="title">{t("validationReport:form08Title")}</div>
         </div>
       ),
@@ -574,7 +633,7 @@ const StepperComponent = (props: any) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">07</div>
+          <div className="step-count">08</div>
           <div className="title">{t("validationReport:form09Title")}</div>
         </div>
       ),
