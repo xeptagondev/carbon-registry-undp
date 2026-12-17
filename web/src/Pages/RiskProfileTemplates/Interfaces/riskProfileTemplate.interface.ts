@@ -148,6 +148,7 @@ export interface RiskProfileReviewEntry {
   submittedUnit?: string;
   submittedTarget?: string;
   submittedMeansOfVerification?: string[];
+  submittedSesStandards?: string[];
   projectRefId: string;
   projectName?: string;
   reportType: string;

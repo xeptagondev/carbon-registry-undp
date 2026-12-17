@@ -1379,3 +1379,357 @@ export async function approveRetireRequest(
   const raw = await api.json<any>(res);
   return { raw: raw?.data ?? raw };
 }
+
+// ---------------------------------------------------------------------------
+// Safeguards risk register (project_ses_*)
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolve the signed-in user's companyId. The register's CASL rule for a
+ * project developer is conditioned on it, and the seeded project must name
+ * the right owner company and the right independent certifier, so the spec
+ * reads both rather than hardcoding the demo org ids.
+ */
+export async function getCompanyId(api: ApiClient): Promise<number> {
+  const res = await api.get("national/user/profile");
+  await expectOk(res, "getCompanyId");
+  const raw = await api.json<any>(res);
+  const body = raw?.data ?? raw;
+  const companyId = body?.user?.companyId ?? body?.Organisation?.companyId;
+  if (companyId === undefined || companyId === null) {
+    throw new Error(
+      `user/profile carried no companyId: ${JSON.stringify(body).slice(0, 300)}`
+    );
+  }
+  return Number(companyId);
+}
+
+/**
+ * Seed a ledger `project` row already at projectProposalStage=Authorised,
+ * which is the only stage addDocument accepts a MONITORING report at
+ * (document-management.service.ts:452). Written to carbondevEvents only:
+ * addDocument resolves the project through programmeLedgerService
+ * .getProjectById, so the operational copy the replicator would produce is
+ * not on the path under test. creditEst has to cover the report's claimed
+ * reductions or the "greater than remaining estimated credits" guard fires.
+ *
+ * Skipping the real INF -> PDD -> validation -> authorization chain is
+ * deliberate: those four documents are covered by programme-lifecycle.spec,
+ * and driving them here would make a safeguards failure look like an
+ * authorization failure.
+ */
+export function seedAuthorisedProjectDirect(input: {
+  companyId: number;
+  independentCertifiers: number[];
+  sector?: string;
+  creditEst?: number;
+}): { projectRefId: string } {
+  const container = process.env.E2E_DB_CONTAINER ?? "db";
+  const projectRefId = `TEST-SES-${uniqueSuffix()}`;
+  const now = Date.now();
+  const projectLedgerData = {
+    refId: projectRefId,
+    title: `Safeguards Test Project ${projectRefId}`,
+    companyId: input.companyId,
+    independentCertifiers: input.independentCertifiers,
+    projectProposalStage: "Authorised",
+    // InfSectorEnum's vocabulary, which is what project creation actually writes - NOT the
+    // ProjectSectorEnum labels the risk profile templates are keyed on. Seeding the label here
+    // instead let the whole safeguards suite pass against data no real project produces, and
+    // hid a 400 on every production submission.
+    sector: input.sector ?? "AGRICULTURE",
+    sectoralScope: "1",
+    txType: "1",
+    txRef: "e2e-safeguards-fixture",
+    txTime: now,
+    createTime: now,
+    updateTime: now,
+    creditEst: input.creditEst ?? 500000,
+    creditBalance: 0,
+    creditIssued: 0,
+    creditRetired: 0,
+    creditTransferred: 0,
+    creditChange: 0,
+  };
+  const sql = `
+    INSERT INTO project (data, meta)
+    VALUES ('${JSON.stringify(projectLedgerData).replace(/'/g, "''")}'::jsonb, '{}'::jsonb);
+  `
+    .replace(/\s+/g, " ")
+    .trim();
+  execSync(
+    `podman exec ${container} psql -U root -d carbondevEvents -c ${JSON.stringify(sql)}`,
+    { stdio: ["ignore", "ignore", "pipe"] }
+  );
+  return { projectRefId };
+}
+
+/** Run a read-only query against the operational DB, one row per line, `|`-separated. */
+export function queryOperationalDb(sql: string): string[] {
+  const container = process.env.E2E_DB_CONTAINER ?? "db";
+  const out = execSync(
+    `podman exec ${container} psql -U root -d carbondev -t -A -F '|' -c ${JSON.stringify(sql)}`,
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+  );
+  return out
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+export interface SeededRiskProfile {
+  templateId: string;
+  versionId: string;
+  activityCode: string;
+  riskCode: string;
+  measureCode: string;
+  indicatorCode: string;
+}
+
+/**
+ * Publish a minimal but complete risk profile for a sector as DNA: one
+ * activity, one risk linked to one measure and one indicator, then publish
+ * the draft so getActiveProfile returns it. Returns the item codes, which
+ * are what the monitoring payload references (the register stores codes plus
+ * a text snapshot, never the template row's uuid).
+ *
+ * A sector can hold only one template, so this reuses the existing one when
+ * a previous run already created it and publishes a fresh draft on top.
+ */
+export async function seedPublishedRiskProfile(
+  api: ApiClient,
+  sector = "Agriculture"
+): Promise<SeededRiskProfile> {
+  const suffix = uniqueSuffix();
+  let templateId: string;
+  let versionId: string;
+
+  const createRes = await api.post("national/riskProfileTemplate/create", {
+    sector,
+  });
+  if (createRes.ok()) {
+    const raw = await api.json<any>(createRes);
+    const body = raw?.data ?? raw;
+    templateId = body?.template?.templateId ?? body?.template?.id;
+    versionId = body?.version?.versionId ?? body?.version?.id;
+  } else {
+    // Already exists for this sector — find it and open a new draft.
+    const queryRes = await api.post("national/riskProfileTemplate/query", {});
+    await expectOk(queryRes, "seedPublishedRiskProfile: query templates");
+    const raw = await api.json<any>(queryRes);
+    const rows: any[] = raw?.data ?? raw?.rows ?? [];
+    const existing = rows.find((r) => r.sector === sector);
+    if (!existing) {
+      throw new Error(
+        `riskProfileTemplate/create failed (${createRes.status()}) and no existing ${sector} template: ${await createRes.text()}`
+      );
+    }
+    templateId = existing.templateId ?? existing.id;
+    const draftRes = await api.post(
+      "national/riskProfileTemplate/version/createDraft",
+      { templateId }
+    );
+    await expectOk(draftRes, "seedPublishedRiskProfile: createDraft");
+    const draftRaw = await api.json<any>(draftRes);
+    const draft = draftRaw?.data ?? draftRaw;
+    versionId = draft?.versionId ?? draft?.id;
+  }
+
+  const code = async (path: string, payload: Record<string, unknown>) => {
+    const res = await api.post(`national/riskProfileTemplate/${path}`, {
+      templateId,
+      ...payload,
+    });
+    await expectOk(res, `seedPublishedRiskProfile: ${path}`);
+    const raw = await api.json<any>(res);
+    const body = raw?.data ?? raw;
+    const itemCode = body?.code;
+    if (!itemCode) {
+      throw new Error(
+        `${path} returned no code: ${JSON.stringify(body).slice(0, 300)}`
+      );
+    }
+    return itemCode as string;
+  };
+
+  const activityCode = await code("activity/create", {
+    name: `E2E Activity ${suffix}`,
+    description: `Seeded by safeguards-register.spec ${suffix}`,
+  });
+  const measureCode = await code("measure/create", {
+    description: `E2E management measure ${suffix}`,
+  });
+  const indicatorCode = await code("indicator/create", {
+    description: `E2E monitoring indicator ${suffix}`,
+    unit: "%",
+    type: "progressive",
+    target: "80",
+    meansOfVerification: ["Field survey"],
+    criteria: {
+      fail: "Below 40%",
+      needsWork: "40-79%",
+      pass: "80% or above",
+    },
+  });
+  const riskCode = await code("risk/create", {
+    description: `E2E risk statement ${suffix}`,
+    activityCode,
+    sesStandards: ["S1"],
+    measureCodes: [measureCode],
+    indicatorCodes: [indicatorCode],
+  });
+
+  const publishRes = await api.put("national/riskProfileTemplate/version/publish", {
+    versionId,
+    releaseNote: `E2E safeguards fixture ${suffix}`,
+  });
+  await expectOk(publishRes, "seedPublishedRiskProfile: publish");
+
+  return {
+    templateId,
+    versionId,
+    activityCode,
+    riskCode,
+    measureCode,
+    indicatorCode,
+  };
+}
+
+/**
+ * The safeguards slice of a monitoring report payload. Built from a seeded
+ * profile so the profile-sourced rows carry real codes, plus one Custom
+ * measure whose free text is what the review queue should pick up.
+ */
+export function safeguardsPayload(
+  profile: SeededRiskProfile,
+  overrides: { customMeasureText?: string; valueThisPeriod?: string } = {}
+): Record<string, any> {
+  return {
+    overallRiskCategory: "Moderate",
+    riskCategorySource: "Pdd",
+    risks: [
+      {
+        origin: "Profile",
+        profileActivityCode: profile.activityCode,
+        profileRiskCode: profile.riskCode,
+        sesStandards: ["S1"],
+        impact: 4,
+        probability: 3,
+        significance: "Substantial",
+        rationale: "Seeded by safeguards-register.spec",
+        measures: [
+          {
+            origin: "Profile",
+            profileMeasureCode: profile.measureCode,
+            responsibleEntity: "Project team",
+            timing: "DuringImplementation",
+            status: "InProgress",
+          },
+          {
+            origin: "Custom",
+            text:
+              overrides.customMeasureText ??
+              `Custom measure not in the library ${uniqueSuffix()}`,
+            responsibleEntity: "Community liaison",
+            timing: "Ongoing",
+            status: "Planned",
+          },
+        ],
+        indicators: [
+          {
+            origin: "Profile",
+            profileIndicatorCode: profile.indicatorCode,
+            valueThisPeriod:
+              overrides.valueThisPeriod ??
+              "22% (164 of 738 farmers geolocated)",
+            meansOfVerification: "Field survey",
+            selfRating: "NeedsWork",
+            evidence: [
+              {
+                docType: "Report",
+                title: "Period evidence",
+                externalUrl: "https://example.org/evidence.pdf",
+                producedBy: "ProjectDeveloper",
+                visibility: "Authorized",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * POST /national/documentManagement/add with documentType=MONITORING.
+ * calcEmissionReductions is the minimum the MONITORING branch demands before
+ * it will look at anything else (document-management.service.ts:492) — the
+ * vintage must not be in the future and the amount must fit inside the
+ * project's remaining creditEst.
+ */
+export async function submitMonitoringReport(
+  api: ApiClient,
+  projectRefId: string,
+  safeguards?: Record<string, any>,
+  netEmissionReductions = 1000
+): Promise<{ refId: number; raw: any }> {
+  const vintage = new Date(Date.UTC(new Date().getFullYear() - 1, 0, 1))
+    .getTime()
+    .toString();
+  const res = await api.post("national/documentManagement/add", {
+    projectRefId,
+    documentType: "MONITORING",
+    data: {
+      calcEmissionReductions: {
+        netGHGEmissionReductions: {
+          yearlyGHGEmissionReductions: [
+            { vintage, netEmissionReductions: String(netEmissionReductions) },
+          ],
+        },
+      },
+      ...(safeguards ? { safeguards } : {}),
+    },
+  });
+  await expectOk(res, "submitMonitoringReport");
+  const raw = await api.json<any>(res);
+  const body = raw?.data ?? raw;
+  return { refId: Number(body?.id ?? body?.refId), raw: body };
+}
+
+/**
+ * POST /national/documentManagement/add with documentType=VERIFICATION.
+ * Only reachable once the IC has approved the monitoring report, which puts
+ * the activity in MONITORING_REPORT_VERIFIED.
+ */
+export async function submitVerificationReport(
+  api: ApiClient,
+  projectRefId: string,
+  safeguards?: Record<string, any>
+): Promise<{ refId: number; raw: any }> {
+  const res = await api.post("national/documentManagement/add", {
+    projectRefId,
+    documentType: "VERIFICATION",
+    data: {
+      ...(safeguards ? { safeguards } : {}),
+    },
+  });
+  await expectOk(res, "submitVerificationReport");
+  const raw = await api.json<any>(res);
+  const body = raw?.data ?? raw;
+  return { refId: Number(body?.id ?? body?.refId), raw: body };
+}
+
+/** POST /national/documentManagement/verify — the IC's approve / reject. */
+export async function actionDocument(
+  api: ApiClient,
+  refId: number,
+  action: "IC_APPROVED" | "IC_REJECTED",
+  remarks = "e2e"
+): Promise<void> {
+  const res = await api.post("national/documentManagement/verify", {
+    refId,
+    remarks,
+    action,
+  });
+  await expectOk(res, `actionDocument ${action}`);
+}

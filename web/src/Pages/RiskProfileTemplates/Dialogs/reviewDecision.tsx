@@ -30,6 +30,7 @@ import {
   RiskProfileOptions,
   RiskProfileReviewEntry,
 } from "../Interfaces/riskProfileTemplate.interface";
+import IndicatorOrderSelect from "./indicatorOrderSelect";
 
 interface ReviewDecisionDialogProps {
   entry: RiskProfileReviewEntry | null;
@@ -62,6 +63,12 @@ const ReviewDecisionDialog = ({
     if (!entry) return;
     setTab("add");
     addForm.setFieldsValue({
+      // An activity's short label: seeded from the same sentence as the description, since
+      // that is all the developer typed, and trimmed by the reviewer before it is added.
+      name:
+        entry.itemType === RiskProfileItemType.ACTIVITY
+          ? entry.submittedText?.slice(0, 200)
+          : undefined,
       description: entry.submittedText,
       activityCode:
         entry.linkedToType === RiskProfileItemType.ACTIVITY
@@ -70,9 +77,11 @@ const ReviewDecisionDialog = ({
       unit: entry.submittedUnit,
       target: entry.submittedTarget,
       meansOfVerification: entry.submittedMeansOfVerification,
-      linkToRiskCodes:
-        entry.linkedToType === RiskProfileItemType.RISK
-          ? entry.linkedToCodes
+      // The standards the developer picked for their own risk on the monitoring form - the
+      // one structured part of a custom risk, so it is prefilled rather than re-chosen.
+      sesStandards:
+        entry.itemType === RiskProfileItemType.RISK
+          ? entry.submittedSesStandards
           : undefined,
     });
     rejectForm.resetFields();
@@ -119,14 +128,16 @@ const ReviewDecisionDialog = ({
   const required = [{ required: true, message: t("riskProfileTemplate:required") }];
   const isRisk = entry?.itemType === RiskProfileItemType.RISK;
   const isIndicator = entry?.itemType === RiskProfileItemType.INDICATOR;
-  const needsRiskLinks =
-    entry?.itemType === RiskProfileItemType.MEASURE || isIndicator;
-  // Labelled for what it holds, as in the add/edit dialog. An activity is never raised
-  // through the review queue, so only these three kinds can reach this form.
+  const isActivity = entry?.itemType === RiskProfileItemType.ACTIVITY;
+  // Labelled for what it holds, as in the add/edit dialog. All four kinds reach this form: a
+  // developer who picks "Other" for the project activity raises an activity entry, the same
+  // way "Other" on a risk, measure or indicator raises one of those.
   const descriptionLabel = isRisk
     ? "risk"
     : isIndicator
     ? "indicator"
+    : isActivity
+    ? "activity"
     : "measure";
   // Same reasoning as the add/edit dialog: needsWork is required for a progressive
   // indicator and optional for a pass_fail one.
@@ -205,6 +216,23 @@ const ReviewDecisionDialog = ({
                     onFinish={add}
                     className="dialog-form-left"
                   >
+                    {/* Activities alone carry a short name, as in the add/edit dialog:
+                        it is what the tab and every activity picker show. */}
+                    {isActivity && (
+                      <Form.Item
+                        name="name"
+                        label={t("riskProfileTemplate:activityName")}
+                        rules={required}
+                      >
+                        <Input
+                          maxLength={200}
+                          placeholder={t(
+                            "riskProfileTemplate:namePlaceholderActivity"
+                          )}
+                        />
+                      </Form.Item>
+                    )}
+
                     <Form.Item
                       name="description"
                       label={t(`riskProfileTemplate:${descriptionLabel}`)}
@@ -243,6 +271,32 @@ const ReviewDecisionDialog = ({
                               value: s,
                               label: SES_STANDARD_LABELS[s],
                             }))}
+                          />
+                        </Form.Item>
+                        {/* Left empty the risk is still added, just with nothing suggested
+                            under it - the same as adding a risk by hand. */}
+                        <Form.Item
+                          name="measureCodes"
+                          label={t("riskProfileTemplate:measures")}
+                        >
+                          <Select
+                            mode="multiple"
+                            optionFilterProp="label"
+                            placeholder={t("riskProfileTemplate:selectMeasures")}
+                            options={(options?.measures ?? []).map((o) => ({
+                              value: o.code,
+                              label: `${o.code} · ${o.description}`,
+                            }))}
+                          />
+                        </Form.Item>
+                        <Form.Item
+                          name="indicatorCodes"
+                          label={t("riskProfileTemplate:indicators")}
+                        >
+                          <IndicatorOrderSelect
+                            options={options?.indicators ?? []}
+                            placeholder={t("riskProfileTemplate:selectIndicators")}
+                            reorderHint={t("riskProfileTemplate:indicatorOrderHelp")}
                           />
                         </Form.Item>
                       </>
@@ -371,26 +425,6 @@ const ReviewDecisionDialog = ({
                           />
                         </Form.Item>
                       </>
-                    )}
-
-                    {needsRiskLinks && (
-                      <Form.Item
-                        name="linkToRiskCodes"
-                        label={t("riskProfileTemplate:reviewLinkedTo")}
-                      >
-                        {/* Defaults to the risks the developer attached the entry to;
-                            the new item is ADDED to each risk's existing links, not
-                            substituted for them. */}
-                        <Select
-                          mode="multiple"
-                          optionFilterProp="label"
-                          placeholder={t("riskProfileTemplate:reviewLinkedToPlaceholder")}
-                          options={(options?.risks ?? []).map((o) => ({
-                            value: o.code,
-                            label: `${o.code} · ${o.description}`,
-                          }))}
-                        />
-                      </Form.Item>
                     )}
 
                     <Form.Item

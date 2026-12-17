@@ -15,6 +15,7 @@ import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
 import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
 import { RiskProfileTemplate } from "@app/shared/entities/risk.profile.template.entity";
+import { ProjectSectorEnum } from "@app/shared/enum/project.sector.enum";
 
 import { RiskProfileTemplateService } from "@app/shared/risk-profile-template/risk-profile-template.service";
 import { RiskProfileItemService } from "@app/shared/risk-profile-template/risk-profile-item.service";
@@ -86,6 +87,20 @@ export class RiskProfileTemplateController {
   @Get("sectors/available")
   getAvailableSectors() {
     return this.templateService.getAvailableSectors();
+  }
+
+  // Feeds a project's safeguards register: the ACTIVE version of one sector's template, with
+  // the risk-to-measure and risk-to-indicator links the form needs to suggest items per risk.
+  //
+  // Read by project developers and independent certifiers, not just the registry, which is why
+  // it is guarded with Read rather than Manage - both roles already hold that grant. It returns
+  // profileAvailable: false rather than 404 for a sector with no published library, because a
+  // developer there must still be able to fill the step in by hand.
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Read, RiskProfileTemplate))
+  @Get("activeProfile")
+  getActiveProfile(@Query("sector") sector: ProjectSectorEnum) {
+    return this.templateService.getActiveProfile(sector);
   }
 
   @ApiBearerAuth()

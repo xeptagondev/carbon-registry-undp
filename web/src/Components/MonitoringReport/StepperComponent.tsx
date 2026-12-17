@@ -8,6 +8,7 @@ import { DescriptionOfMSStep } from "./DescriptionOfMonitoringSystemStep";
 import { DataAndParametersStep } from "./DataAndParametersStep";
 import { CalcEmissionReductionStep } from "./CalcOfEmissionReductionStep";
 import { AnnexureStep } from "./AppendixStep";
+import SafeguardsStep from "./SafeguardsStep";
 import { useForm } from "antd/lib/form/Form";
 import { useConnection } from "../../Context/ConnectionContext/connectionContext";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -31,17 +32,36 @@ import { mapBase64ToFields } from "../../Utils/mapBase64ToFields";
 import { INF_SECTORAL_SCOPE } from "../AddNewProgramme/ProgrammeCreationComponent";
 import { safeClone } from "../../Utils/deepCopy";
 import { defaultTimeout } from "../../Definitions/Constants/defaultTimeout";
+import { SafeguardsProfile } from "./Safeguards/interface";
+import {
+  hasSafeguardsScreening,
+  mapRegisterToFields,
+  toSectorLabel,
+} from "./Safeguards/helper";
 
 const StepperComponent = (props: CustomStepsProps) => {
   const navigate = useNavigate();
   const { translator, t } = props;
   const [current, setCurrent] = useState(0);
  
-  const { post } = useConnection();
+  const { post, get } = useConnection();
   const { id } = useParams();
   const [documentId, setDocumentId] = useState<string>();
 
   const [maxNetGHGReduction, setMaxNetGHGReduction] = useState<number>();
+
+  // The sector's published risk profile, and whether the PDD screened the project. Both decide
+  // how the safeguards step renders: no profile means free-text pickers and a "create your own"
+  // banner, and no PDD screening means the overall risk category is the developer's to choose.
+  const [safeguardsProfile, setSafeguardsProfile] = useState<SafeguardsProfile | undefined>();
+  const [pddScreeningAvailable, setPddScreeningAvailable] = useState<boolean>(false);
+  // True when this report has no register at all - a monitoring report filed before this
+  // feature. The step then renders a notice and leaves NEXT open, because the stepper has no
+  // clickable steps and an unsatisfiable one is a report that can never be submitted.
+  const [safeguardsNotApplicable, setSafeguardsNotApplicable] = useState<boolean>(false);
+  // "V1.1" on a saved record, so a developer correcting a returned report can see which revision
+  // they are in. Absent on a first submission, whose label is not assigned until submit.
+  const [safeguardsVersionLabel, setSafeguardsVersionLabel] = useState<string | undefined>();
 
   const [basicInformationForm] = useForm();
   const [projectActivityForm] = useForm();
@@ -49,6 +69,7 @@ const StepperComponent = (props: CustomStepsProps) => {
   const [descriptionOfMonitoringForm] = useForm();
   const [dataAndParametersForm] = useForm();
   const [qualificationForm] = useForm();
+  const [safeguardsForm] = useForm();
   const [annexuresForm] = useForm();
 
   const { state } = useLocation();
@@ -96,6 +117,80 @@ const StepperComponent = (props: CustomStepsProps) => {
   const prev = () => {
     setCurrent(current - 1);
     scrollToDiv();
+  };
+
+  // The sector's ACTIVE risk profile. A sector with no published library answers
+  // profileAvailable: false rather than failing - that is the "no template to load, create your
+  // own" case, and a developer there must still be able to fill the step in by hand.
+  const fetchSafeguardsProfile = async (sector?: string) => {
+    if (!sector) return;
+    try {
+      const response = await get(API_PATHS.RPT_ACTIVE_PROFILE(sector));
+      if (response?.data) {
+        setSafeguardsProfile(response.data);
+      }
+    } catch (error) {
+      // Not fatal: the step falls back to free text, which is the same thing it does for a
+      // sector that genuinely has no library. Blocking the whole report because the library
+      // could not be read would be worse than collecting the register without its suggestions.
+      console.log("Error fetching risk profile for sector", sector, error);
+      setSafeguardsProfile({
+        profileAvailable: false,
+        sector,
+        templateId: null,
+        templateVersionId: null,
+        templateVersionNumber: null,
+        activities: [],
+        risks: [],
+        measures: [],
+        indicators: [],
+      });
+    }
+  };
+
+  // The legacy path's one job: the register is empty, but the project behind it still has a
+  // sector, and the step shows it. Only reached when no record came back, so the extra fetch
+  // costs nothing on the normal path.
+  const fetchProjectSector = async (): Promise<string | undefined> => {
+    try {
+      const response = await post(API_PATHS.PROGRAMME_BY_ID, { programmeId: id });
+      return toSectorLabel(response?.data?.sector);
+    } catch (error) {
+      console.log("Error fetching project sector for safeguards", error);
+      return undefined;
+    }
+  };
+
+  const markSafeguardsNotApplicable = async (savedSector?: string) => {
+    setSafeguardsNotApplicable(true);
+    const sector = savedSector ?? (await fetchProjectSector());
+    if (sector) safeguardsForm.setFieldsValue({ sector });
+  };
+
+  // Restores a saved register into the form, for VIEW and for EDIT after a rejection.
+  //
+  // Reads the register's own tables rather than the document's jsonb for two reasons: the
+  // snapshot text is what a reopened report must keep showing even after the template was
+  // revised, and the indicator ids a certifier's ratings hang off exist only there. A record
+  // that is simply absent - a report filed before this feature - renders as the project's
+  // sector over an empty register.
+  const loadSafeguardsRecord = async (documentRefId: any, savedSector?: string) => {
+    if (!documentRefId) return;
+    try {
+      const response = await get(API_PATHS.PROJECT_SES_RECORD(documentRefId));
+      const record = response?.data;
+      if (!record) {
+        await markSafeguardsNotApplicable(savedSector);
+        return;
+      }
+      safeguardsForm.setFieldsValue(mapRegisterToFields(record));
+      setSafeguardsVersionLabel(record?.versionLabel);
+      setPddScreeningAvailable(record?.riskCategorySource === "Pdd");
+      await fetchSafeguardsProfile(record?.sector ?? savedSector);
+    } catch (error) {
+      console.log("Error fetching safeguards register", error);
+      await markSafeguardsNotApplicable(savedSector);
+    }
   };
 
   const fetchAndSetData = async (programId: any) => {
@@ -156,6 +251,26 @@ const StepperComponent = (props: CustomStepsProps) => {
       }
     } catch (error) {
       console.log("Error fetching data from validation report", error);
+    }
+
+    // Deliberately OUTSIDE the three-way guard below. The safeguards step only needs the
+    // programme and the PDD: a project whose Validation Report has not been filed, or whose
+    // fetch failed, would otherwise get an empty sector and category on a step that cannot
+    // collect them itself - the sector is read-only by design.
+    if (programmeData) {
+      const pddScreening = pddData?.data?.safeguardsScreening;
+      const screened = hasSafeguardsScreening(pddScreening);
+      setPddScreeningAvailable(screened);
+
+      safeguardsForm.setFieldsValue({
+        sector: toSectorLabel(programmeData?.sector),
+        // Carried over where the PDD screened it. Where it did not, the field is left empty AND
+        // editable, which is what pddScreeningAvailable: false switches on.
+        overallRiskCategory: screened ? pddScreening?.overallRiskCategory : undefined,
+        screeningDocument: screened ? pddScreening?.screeningDocument : undefined,
+      });
+
+      await fetchSafeguardsProfile(toSectorLabel(programmeData?.sector));
     }
 
     if (programmeData && pddData && validationData) {
@@ -316,6 +431,11 @@ const StepperComponent = (props: CustomStepsProps) => {
               data.data.calcEmissionReductions
             );
             qualificationForm.setFieldsValue(calcEmissionReductions);
+
+            // The saved register, read back from its own tables rather than from the
+            // document's jsonb: the ids the certifier's ratings attach to only exist there, and
+            // the snapshot text is what a reopened report must keep showing.
+            await loadSafeguardsRecord(data?.refId, data.data?.safeguards?.sector);
 
             const appendix = AnnexureMapDataToFields(data.data.appendix);
             annexuresForm.setFieldsValue(appendix);
@@ -530,6 +650,31 @@ const StepperComponent = (props: CustomStepsProps) => {
       title: (
         <div className="stepper-title-container">
           <div className="step-count">06</div>
+          <div className="title">{t("monitoringReport:titleSafeguards")}</div>
+        </div>
+      ),
+      description: (
+        <SafeguardsStep
+          translator={translator}
+          t={t}
+          current={current}
+          form={safeguardsForm}
+          formMode={state?.mode}
+          disableFields={disableFields}
+          next={next}
+          prev={prev}
+          handleValuesUpdate={handleValuesUpdate}
+          profile={safeguardsProfile}
+          pddScreeningAvailable={pddScreeningAvailable}
+          notApplicable={safeguardsNotApplicable}
+          versionLabel={safeguardsVersionLabel}
+        />
+      ),
+    },
+    {
+      title: (
+        <div className="stepper-title-container">
+          <div className="step-count">07</div>
           <div className="title">{t("monitoringReport:title07")}</div>
         </div>
       ),

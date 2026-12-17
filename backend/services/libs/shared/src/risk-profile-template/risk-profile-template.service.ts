@@ -20,7 +20,7 @@ import {
   RiskProfileReviewStatus,
   RiskProfileVersionStatus,
 } from "../enum/risk.profile.enum";
-import { ProjectSectorEnum } from "../enum/project.sector.enum";
+import { ProjectSectorEnum, resolveProjectSector } from "../enum/project.sector.enum";
 import { CompanyRole } from "../enum/company.role.enum";
 import { Role } from "../casl/role.enum";
 
@@ -418,6 +418,125 @@ export class RiskProfileTemplateService {
       versions,
       viewingVersion: target ?? null,
       counts,
+    });
+  }
+
+
+  // ---------------------------------------------------------------- project-facing read
+
+  // Everything a project's safeguards register needs to render its pickers, for one sector.
+  //
+  // Distinct from RiskProfileItemService.getOptions, which the registry's own editor uses:
+  // getOptions returns the four item lists FLAT, with no risk-to-measure or risk-to-indicator
+  // links, because the editor's dialogs pick one item at a time. A developer's register is
+  // driven the other way round - choose a risk, and the form offers the measures and indicators
+  // the registry suggested FOR that risk - so the links are the whole point here.
+  //
+  // ACTIVE VERSION ONLY. A draft is the registry's work in progress and must never reach a
+  // project; pinning a report to one would pin it to content that can still change or be
+  // discarded. Archived items are filtered out too: they stay readable where an existing
+  // report references them, but must not be offered as a new choice.
+  //
+  // profileAvailable: false is the "no template to load - create your own" signal, returned
+  // rather than thrown for the two ordinary cases where a sector simply has no library yet - no
+  // template at all, or a template whose first version is still a draft. A developer in that
+  // position is not in an error state and must still be able to submit a report.
+  async getActiveProfile(requestedSector: ProjectSectorEnum): Promise<DataResponseDto> {
+    // The caller is a project, and projects name their sector in InfSectorEnum's vocabulary
+    // ("ENERGY") while templates are stored under this one's ("Energy"). Without the bridge the
+    // lookup misses every time and a project with a published profile is told it has none.
+    const sector = resolveProjectSector(requestedSector);
+    const template = sector
+      ? await this.templateRepo.findOne({ where: { sector } })
+      : undefined;
+
+    if (!template?.activeVersionId) {
+      return new DataResponseDto(HttpStatus.OK, {
+        profileAvailable: false,
+        sector: sector ?? requestedSector,
+        templateId: template?.templateId ?? null,
+        templateVersionId: null,
+        templateVersionNumber: null,
+        activities: [],
+        risks: [],
+        measures: [],
+        indicators: [],
+      });
+    }
+
+    const version = await this.getVersionOrThrow(template.activeVersionId);
+    const content = await this.loadVersionContent(version.versionId);
+
+    const isActive = (row: { status: RiskProfileItemStatus }) =>
+      row.status === RiskProfileItemStatus.ACTIVE;
+    const bySortOrder = (a: { sortOrder: number }, b: { sortOrder: number }) =>
+      a.sortOrder - b.sortOrder;
+
+    const activities = content.activities.filter(isActive).sort(bySortOrder);
+    const risks = content.risks.filter(isActive).sort(bySortOrder);
+    const measures = content.measures.filter(isActive).sort(bySortOrder);
+    const indicators = content.indicators.filter(isActive).sort(bySortOrder);
+
+    // Links are resolved into code lists per risk here rather than shipped as two more arrays
+    // for the form to index: the client would otherwise rebuild exactly this map on every
+    // render, and an archived target has to be dropped from the lists in any case.
+    const liveMeasures = new Set(measures.map((m) => m.code));
+    const liveIndicators = new Set(indicators.map((i) => i.code));
+
+    const measureCodesByRisk = new Map<string, string[]>();
+    for (const link of content.measureLinks) {
+      if (!liveMeasures.has(link.measureCode)) continue;
+      const list = measureCodesByRisk.get(link.riskCode) ?? [];
+      list.push(link.measureCode);
+      measureCodesByRisk.set(link.riskCode, list);
+    }
+
+    // Indicator links carry the order the registry dragged them into, and the first one is the
+    // option pre-selected for the developer - so this list stays in sortOrder, not alphabetical.
+    const indicatorLinksByRisk = new Map<string, { code: string; sortOrder: number }[]>();
+    for (const link of content.indicatorLinks) {
+      if (!liveIndicators.has(link.indicatorCode)) continue;
+      const list = indicatorLinksByRisk.get(link.riskCode) ?? [];
+      list.push({ code: link.indicatorCode, sortOrder: link.sortOrder ?? 0 });
+      indicatorLinksByRisk.set(link.riskCode, list);
+    }
+
+    return new DataResponseDto(HttpStatus.OK, {
+      profileAvailable: true,
+      sector,
+      templateId: template.templateId,
+      templateVersionId: version.versionId,
+      templateVersionNumber: version.versionNumber,
+      activities: activities.map((a) => ({
+        code: a.code,
+        name: a.name,
+        description: a.description,
+      })),
+      risks: risks.map((r) => ({
+        code: r.code,
+        description: r.description,
+        activityCode: r.activityCode,
+        sesStandards: r.sesStandards ?? [],
+        measureCodes: (measureCodesByRisk.get(r.code) ?? []).sort(),
+        indicatorCodes: (indicatorLinksByRisk.get(r.code) ?? [])
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((l) => l.code),
+      })),
+      measures: measures.map((m) => ({
+        code: m.code,
+        description: m.description,
+      })),
+      indicators: indicators.map((i) => ({
+        code: i.code,
+        description: i.description,
+        unit: i.unit,
+        type: i.type,
+        target: i.target,
+        criteria: i.criteria,
+        meansOfVerification: i.meansOfVerification ?? [],
+        sexDisaggregated: i.sexDisaggregated,
+        dataSourceHint: i.dataSourceHint,
+      })),
     });
   }
 

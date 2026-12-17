@@ -262,7 +262,14 @@ export class RiskProfileReviewQueueService {
               (entry.linkedToType === RiskProfileItemType.ACTIVITY
                 ? entry.linkedToCodes?.[0]
                 : undefined),
-            sesStandards: (dto.sesStandards ?? []) as SesStandard[],
+            // The reviewer's choice, falling back to the standards the developer picked for
+            // their own risk on the monitoring form.
+            sesStandards: (dto.sesStandards ??
+              entry.submittedSesStandards ??
+              []) as SesStandard[],
+            // Picked by the reviewer while adding: the entry itself never carries them.
+            measureCodes: dto.measureCodes,
+            indicatorCodes: dto.indicatorCodes,
           },
           user
         );
@@ -313,12 +320,27 @@ export class RiskProfileReviewQueueService {
         return indicator;
       }
 
+      case RiskProfileItemType.ACTIVITY: {
+        // A developer who picks "Other" for the project activity raises one of these, so the
+        // reviewer supplies the short label every list and picker shows. The entry carries
+        // only the sentence they typed, which prefills the description.
+        if (!dto.name || dto.name.trim() === "") {
+          throw this.err(
+            "activityNameRequired",
+            [entry.entryId],
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        return this.itemService.createActivity(
+          { templateId, name: dto.name, description: dto.description },
+          user
+        );
+      }
+
       default:
-        // An activity is never raised this way: developers attach their "Other" entries to
-        // an activity, they do not invent one.
         throw this.err(
           "reviewTypeMismatch",
-          [entry.itemType, "activity"],
+          [entry.itemType, "a supported item"],
           HttpStatus.BAD_REQUEST
         );
     }

@@ -214,6 +214,135 @@ describe("addToDraft", () => {
     expect(res.data.item).toMatchObject({ code: "R02", activityCode: "A1" });
   });
 
+  // The one part of a custom risk the developer already structures. They pick the standards on
+  // the monitoring form, so the entry carries them and the reviewer starts from that choice
+  // instead of making it again.
+  it("carries the SES standards the developer picked, and lets the reviewer override them", async () => {
+    const draftId = await withOpenDraft();
+    const entry = await service.enqueue({
+      ...baseEntry,
+      itemType: RiskProfileItemType.RISK,
+      linkedToType: RiskProfileItemType.ACTIVITY,
+      linkedToCodes: ["A1"],
+      submittedSesStandards: [SesStandard.S5_DISPLACEMENT],
+    } as any);
+
+    expect(entry.submittedSesStandards).toEqual([SesStandard.S5_DISPLACEMENT]);
+
+    // No sesStandards from the reviewer: the developer's choice stands.
+    await service.addToDraft(
+      { entryId: entry.entryId, description: "Seasonal loss of water access" },
+      dnaAdmin
+    );
+
+    expect(
+      db.find(RiskProfileRisk, { versionId: draftId, code: "R02" })[0]?.sesStandards
+    ).toEqual([SesStandard.S5_DISPLACEMENT]);
+
+    // A reviewer who does choose overrides it rather than adding to it.
+    const second = await service.enqueue({
+      ...baseEntry,
+      itemType: RiskProfileItemType.RISK,
+      submittedText: "A different risk entirely",
+      sourceKey: "doc:1:risk:2:beef",
+      linkedToType: RiskProfileItemType.ACTIVITY,
+      linkedToCodes: ["A1"],
+      submittedSesStandards: [SesStandard.S5_DISPLACEMENT],
+    } as any);
+
+    await service.addToDraft(
+      {
+        entryId: second.entryId,
+        description: "A different risk entirely",
+        sesStandards: [SesStandard.S1_BIODIVERSITY],
+      },
+      dnaAdmin
+    );
+
+    expect(
+      db.find(RiskProfileRisk, { versionId: draftId, code: "R03" })[0]?.sesStandards
+    ).toEqual([SesStandard.S1_BIODIVERSITY]);
+  });
+
+  // The reviewer fills these in while adding: the entry is one sentence, so a risk raised
+  // from the queue would otherwise land in the library with nothing suggested under it.
+  it("gives a new risk the measures and indicators the reviewer picks", async () => {
+    const draftId = await withOpenDraft();
+    const entry = await service.enqueue({
+      ...baseEntry,
+      itemType: RiskProfileItemType.RISK,
+      linkedToType: RiskProfileItemType.ACTIVITY,
+      linkedToCodes: ["A1"],
+    } as any);
+
+    await service.addToDraft(
+      {
+        entryId: entry.entryId,
+        description: "Seasonal loss of water access",
+        sesStandards: [SesStandard.S5_DISPLACEMENT],
+        measureCodes: ["M01"],
+        indicatorCodes: ["SES1"],
+      },
+      dnaAdmin
+    );
+
+    expect(
+      db
+        .find(RiskProfileRiskMeasureLink, { versionId: draftId, riskCode: "R02" })
+        .map((l: any) => l.measureCode)
+    ).toEqual(["M01"]);
+    expect(
+      db
+        .find(RiskProfileRiskIndicatorLink, { versionId: draftId, riskCode: "R02" })
+        .map((l: any) => l.indicatorCode)
+    ).toEqual(["SES1"]);
+  });
+
+  // A developer who picks "Other" for the project activity raises one of these. Until the
+  // monitoring form offered that option no entry could be an activity, and this path threw
+  // reviewTypeMismatch outright.
+  it("creates an activity from a developer's own project activity", async () => {
+    const draftId = await withOpenDraft();
+    const entry = await service.enqueue({
+      ...baseEntry,
+      itemType: RiskProfileItemType.ACTIVITY,
+      submittedText: "Rehabilitating degraded irrigation canals",
+    } as any);
+
+    const res = await service.addToDraft(
+      {
+        entryId: entry.entryId,
+        name: "Canal rehabilitation",
+        description: "Rehabilitating degraded irrigation canals",
+      },
+      dnaAdmin
+    );
+
+    expect(res.data.item).toMatchObject({ name: "Canal rehabilitation" });
+    expect(
+      db
+        .find(RiskProfileActivity, { versionId: draftId })
+        .map((a: any) => a.name)
+    ).toContain("Canal rehabilitation");
+  });
+
+  // The short label is the one thing the entry cannot supply, so it is required here rather
+  // than defaulted to the developer's whole sentence.
+  it("refuses an activity entry without a short name", async () => {
+    await withOpenDraft();
+    const entry = await service.enqueue({
+      ...baseEntry,
+      itemType: RiskProfileItemType.ACTIVITY,
+    } as any);
+
+    await expect(
+      service.addToDraft(
+        { entryId: entry.entryId, description: "An activity the registry has not published" },
+        dnaAdmin
+      )
+    ).rejects.toThrow(/activityNameRequired/);
+  });
+
   it("carries an indicator's submitted unit, target and verification means across", async () => {
     const draftId = await withOpenDraft();
     const entry = await service.enqueue({

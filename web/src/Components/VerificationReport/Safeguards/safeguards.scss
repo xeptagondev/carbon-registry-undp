@@ -1,0 +1,102 @@
+// The project-side safeguards register, shared by the Monitoring and Verification Reports.
+// Deliberately layout-only: colours come from the theme the rest of the report steps use.
+
+.verification-safeguards-version-label {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.verification-safeguards-profile-hint {
+  margin-bottom: 16px;
+}
+
+.verification-safeguards-profile-hint {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.verification-safeguards-risk-card {
+  margin-bottom: 16px;
+
+  .ant-collapse-header {
+    align-items: center;
+  }
+}
+
+.verification-safeguards-risk-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .verification-safeguards-risk-number {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  // The statement can be a full sentence; it truncates rather than pushing the significance tag
+  // and the counts off the header, which are what the card is triaged by while collapsed.
+  .verification-safeguards-risk-statement {
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .verification-safeguards-risk-counts {
+    font-size: 12px;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+}
+
+.verification-safeguards-section-title {
+  font-weight: 600;
+  margin: 20px 0 12px;
+}
+
+.verification-safeguards-measure-card,
+.verification-safeguards-indicator-card {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 6px;
+  padding: 16px 16px 0;
+  margin-bottom: 12px;
+}
+
+.verification-safeguards-criteria {
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+  padding: 12px 0;
+  margin-top: 4px;
+
+  .verification-safeguards-criteria-title {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+
+  .verification-safeguards-criteria-band {
+    font-size: 13px;
+  }
+}
+
+// The certifier's verdict sits directly under the bands it is given against, so the two read
+// together rather than requiring a scroll between them.
+.verification-safeguards-vvb-rating {
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  padding-top: 12px;
+}
+
+.verification-safeguards-add-button,
+.verification-safeguards-add-risk-button {
+  margin-bottom: 16px;
+}
+
+.verification-safeguards-add-risk-button {
+  width: 100%;
+}
+
+.verification-safeguards-empty {
+  margin: 24px 0;
+}
