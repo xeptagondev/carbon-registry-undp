@@ -1,4 +1,5 @@
 import { test, expect } from "./support/fixtures";
+import { createApiClient } from "./support/api-client";
 import {
   actionDocument,
   getCompanyId,
@@ -524,6 +525,302 @@ test.describe("Safeguards risk register", () => {
         WHERE r."projectRefId" = '${projectRefId}';`
     );
     expect(assessments[0]).toBe("0");
+  });
+
+  // ---------------------------------------------------------------- the Risk Register pages
+  //
+  // Step 3's three reads: the portfolio feed behind the Risk Register list, the version list
+  // behind the Risk Profile's dropdown, and the by-id read that paints one version. These go
+  // through the API deliberately, unlike the projection assertions above - the feed IS a view
+  // and a set of filters, so there is nothing underneath it to check it against.
+
+  const registerRow = async (api: any, projectRefId: string) => {
+    const res = await api.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 100,
+      search: projectRefId,
+    });
+    expect(res.ok()).toBe(true);
+    const raw = await api.json<any>(res);
+    return (raw?.data ?? []).find((row: any) => row.projectRefId === projectRefId);
+  };
+
+  test("the register feed carries one row per project: its newest version, not its first", async ({
+    apiPd,
+    apiDna,
+    apiIc,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+
+    const first = await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+    await actionDocument(apiIc, first.refId, "IC_REJECTED");
+    await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+
+    const row = await registerRow(apiDna, projectRefId);
+    expect(row, "the project is on the register").toBeTruthy();
+    // V1.1, not V1.0 and not two rows: the feed is one row per project, carrying the newest
+    // register it has filed - a correction included.
+    expect(row.versionLabel).toBe("V1.1");
+    expect(row.versionCount).toBe(2);
+    expect(row.projectName).toContain(projectRefId);
+    expect(row.riskCount).toBeGreaterThan(0);
+  });
+
+  test("the feed filters by category and sector, and refuses an unlisted sort key", async ({
+    apiPd,
+    apiDna,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+    await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+
+    const row = await registerRow(apiDna, projectRefId);
+    const category = row.derivedRiskCategory ?? row.overallRiskCategory;
+
+    // The search matches the project's name OR its reference: the Project Name column falls
+    // back to the reference where the project row is gone, so a name-only search would come
+    // back empty for a row the user is reading the text of.
+    const byName = await apiDna.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 100,
+      search: "Safeguards Test Project",
+    });
+    expect(
+      ((await apiDna.json<any>(byName))?.data ?? []).map((r: any) => r.projectRefId)
+    ).toContain(projectRefId);
+
+    const matching = await apiDna.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 100,
+      search: projectRefId,
+      categories: [category],
+    });
+    const matchingBody = await apiDna.json<any>(matching);
+    expect((matchingBody?.data ?? []).map((r: any) => r.projectRefId)).toContain(projectRefId);
+
+    // A category the project is not in excludes it rather than returning everything.
+    const other = ["Low", "Moderate", "Substantial", "High"].filter((c) => c !== category);
+    const excluded = await apiDna.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 100,
+      search: projectRefId,
+      categories: other,
+    });
+    const excludedBody = await apiDna.json<any>(excluded);
+    expect((excludedBody?.data ?? []).map((r: any) => r.projectRefId)).not.toContain(projectRefId);
+
+    const wrongSector = await apiDna.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 100,
+      search: projectRefId,
+      sector: "Waste",
+    });
+    const wrongSectorBody = await apiDna.json<any>(wrongSector);
+    expect((wrongSectorBody?.data ?? []).map((r: any) => r.projectRefId)).not.toContain(
+      projectRefId
+    );
+
+    // The sort key reaches ORDER BY, so an unlisted one is a 400 rather than an injection.
+    const badSort = await apiDna.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 10,
+      sort: { key: "companyId; DROP TABLE project_ses_record", order: "ASC" },
+    });
+    expect(badSort.status()).toBe(400);
+  });
+
+  test("the feed scopes a developer to its own company and a certifier to its assignments", async ({
+    apiPd,
+    apiIc,
+    apiDna,
+  }) => {
+    // Assigned to nobody: the certifier must not see it, while the DNA and the owning
+    // developer both must.
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [],
+    });
+    await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+
+    expect(await registerRow(apiDna, projectRefId), "DNA sees the portfolio").toBeTruthy();
+    expect(await registerRow(apiPd, projectRefId), "the owner sees its own").toBeTruthy();
+    expect(
+      await registerRow(apiIc, projectRefId),
+      "an unassigned certifier does not"
+    ).toBeFalsy();
+
+    const assigned = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+    await submitMonitoringReport(apiPd, assigned.projectRefId, safeguardsPayload(profile));
+    expect(
+      await registerRow(apiIc, assigned.projectRefId),
+      "an assigned certifier does"
+    ).toBeTruthy();
+  });
+
+  test("the version dropdown lists every revision, and each one reads back as submitted", async ({
+    apiPd,
+    apiIc,
+    apiDna,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+
+    const first = await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+    await actionDocument(apiIc, first.refId, "IC_REJECTED");
+    const second = await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+    await actionDocument(apiIc, second.refId, "IC_APPROVED");
+
+    const versionsRes = await apiDna.get(
+      `national/projectSafeguards/versions?projectRefId=${encodeURIComponent(projectRefId)}`
+    );
+    expect(versionsRes.ok()).toBe(true);
+    const versions = (await apiDna.json<any>(versionsRes))?.data ?? [];
+
+    // Newest first, and the superseded revision is still there - it is the only surviving
+    // account of what was first submitted.
+    expect(versions.map((v: any) => v.versionLabel)).toEqual(["V1.1", "V1.0"]);
+    expect(versions[0].isLatest).toBe(true);
+    expect(versions[1].isLatest).toBe(false);
+    expect(versions[1].status).toBe("Superseded");
+    expect(versions[0].projectName).toContain(projectRefId);
+
+    // The superseded version expands, which no other read can do: getLatest filters on
+    // isLatest and the by-document read returns the newest record of that document.
+    const supersededRes = await apiDna.get(
+      `national/projectSafeguards/recordById?recordId=${versions[1].recordId}`
+    );
+    expect(supersededRes.ok()).toBe(true);
+    const superseded = (await apiDna.json<any>(supersededRes))?.data;
+    expect(superseded.versionLabel).toBe("V1.0");
+    expect(superseded.risks.length).toBeGreaterThan(0);
+    expect(superseded.risks[0].measures.length).toBeGreaterThan(0);
+    expect(superseded.risks[0].indicators.length).toBeGreaterThan(0);
+  });
+
+  test("a version that never reached verification reads back with empty verdicts", async ({
+    apiPd,
+    apiIc,
+    apiDna,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+    const monitoring = await submitMonitoringReport(
+      apiPd,
+      projectRefId,
+      safeguardsPayload(profile)
+    );
+
+    const before = (await apiDna.json<any>(
+      await apiDna.get(
+        `national/projectSafeguards/versions?projectRefId=${encodeURIComponent(projectRefId)}`
+      )
+    ))?.data;
+    const pending = (await apiDna.json<any>(
+      await apiDna.get(
+        `national/projectSafeguards/recordById?recordId=${before[0].recordId}`
+      )
+    ))?.data;
+
+    // Nothing from the certifier yet. Empty, not absent: the Risk Profile renders the same
+    // fields either way and says "Suspended before verification" above them.
+    expect(pending.remarks ?? null).toBeNull();
+    expect(pending.risks.every((r: any) => !r.validatorSignificance)).toBe(true);
+    expect(
+      pending.risks.every((r: any) => (r.indicators ?? []).every((i: any) => !i.vvbRating))
+    ).toBe(true);
+
+    await actionDocument(apiIc, monitoring.refId, "IC_APPROVED");
+    await submitVerificationReport(apiIc, projectRefId, {
+      remarks: "Reviewed against the criteria bands",
+    });
+
+    const after = (await apiDna.json<any>(
+      await apiDna.get(
+        `national/projectSafeguards/recordById?recordId=${before[0].recordId}`
+      )
+    ))?.data;
+    expect(after.remarks).toBe("Reviewed against the criteria bands");
+  });
+
+  test("a role with no register grant is refused, not handed the portfolio", async ({
+    apiPd,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+    await submitMonitoringReport(apiPd, projectRefId, safeguardsPayload(profile));
+
+    // Ministry mirrors the DNA across most of the registry and is deliberately left out of
+    // this one - casl-ability.factory.ts says so in as many words. The routes pass onlyInject
+    // to PoliciesGuardEx, which refuses nobody, so without the service's own check this call
+    // would come back 200 with every project in the country.
+    const apiMinistry = await createApiClient("ministryAdmin");
+
+    const feed = await apiMinistry.post("national/projectSafeguards/register/query", {
+      page: 1,
+      size: 10,
+    });
+    expect(feed.status()).toBe(403);
+
+    const versions = await apiMinistry.get(
+      `national/projectSafeguards/versions?projectRefId=${encodeURIComponent(projectRefId)}`
+    );
+    expect(versions.status()).toBe(403);
+  });
+
+  test("the overall category follows the certifier's rating, not the developer's", async ({
+    apiPd,
+    apiIc,
+    apiDna,
+  }) => {
+    const { projectRefId } = seedAuthorisedProjectDirect({
+      companyId: pdCompanyId,
+      independentCertifiers: [icCompanyId],
+    });
+    const monitoring = await submitMonitoringReport(
+      apiPd,
+      projectRefId,
+      safeguardsPayload(profile)
+    );
+    await actionDocument(apiIc, monitoring.refId, "IC_APPROVED");
+
+    const asSubmitted = (await registerRow(apiDna, projectRefId)).derivedRiskCategory;
+
+    // Rate every risk High. The category is the highest of the FINAL ratings, so whatever the
+    // developer filed, the record must now read High.
+    const riskIds = queryOperationalDb(
+      `SELECT "riskId" FROM project_ses_risk r
+         JOIN project_ses_record rec ON rec."recordId" = r."recordId"
+        WHERE rec."projectRefId" = '${projectRefId}' AND rec."isLatest" AND r.state = 'Active';`
+    ).filter(Boolean);
+    expect(riskIds.length).toBeGreaterThan(0);
+
+    await submitVerificationReport(apiIc, projectRefId, {
+      remarks: "Rated against the criteria bands",
+      riskReviews: riskIds.map((riskId) => ({ riskId, significance: "High" })),
+    });
+
+    const [derived] = queryOperationalDb(
+      `SELECT "derivedRiskCategory" FROM project_ses_record
+        WHERE "projectRefId" = '${projectRefId}' AND "isLatest";`
+    );
+    expect(derived).toBe("High");
+    // And the list column follows, since it reads the same stored value.
+    expect((await registerRow(apiDna, projectRefId)).derivedRiskCategory).toBe("High");
+    expect(asSubmitted).not.toBe("High");
   });
 
   test("the certifier can read the developer's register, companyId notwithstanding", async ({

@@ -24,6 +24,7 @@ import {
   resetDb,
   helperService,
 } from "../risk-profile-template/risk-profile-fake-db";
+import { registerRepoStub } from "./project-safeguards-fake-db";
 import {
   context,
   MONITORING_DOC,
@@ -72,6 +73,10 @@ beforeEach(() => {
   service = new ProjectSafeguardsService(db.repo(ProjectSesRecord), reviewQueue);
   queryService = new ProjectSafeguardsQueryService(
     db.repo(ProjectSesRecord),
+    // The register feed's view. Unused by these specs - the list page's own spec stubs it with
+    // a builder that records what it was asked for, which is the only part of a view the
+    // in-memory harness can say anything about.
+    registerRepoStub(),
     helperService
   );
 });

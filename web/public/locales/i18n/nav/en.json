@@ -36,5 +36,6 @@
   "organization": "Organisation",
   "user": "User",
   "safeguardSes": "Safeguards (SES)",
-  "riskProfileTemplate": "Risk Profile Templates"
+  "riskProfileTemplate": "Risk Profile Templates",
+  "riskRegister": "Risk Register"
 }

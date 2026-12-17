@@ -1,5 +1,7 @@
 import { Result } from "antd";
 import { useArticle6Permissions } from "../hooks/useArticle6Permissions";
+import { useUserContext } from "../../../Context/UserInformationContext/userInformationContext";
+import { CompanyRole } from "../../../Definitions/Enums/company.role.enum";
 
 // Blocks a non-DNA company from ever rendering a Cooperative Approach /
 // Initial Report / Corresponding Adjustment page. The sidebar already
@@ -41,6 +43,32 @@ export const RequireDnaManage: React.FC<{ children: React.ReactNode }> = ({
         status="403"
         title="403"
         subTitle="Only a Designated National Authority (DNA) Root or Admin user can access this page."
+      />
+    );
+  }
+  return <>{children}</>;
+};
+
+// The safeguards Risk Register has a wider audience than the Article 6 pages above: the DNA
+// reads every project's register, a project developer its own company's, an independent
+// certifier those of the projects it is assigned to. All three grants are already in
+// casl-ability.factory.ts and all three are enforced by the feed — this is the same third
+// layer RequireDnaAccess is, for someone typing the URL.
+export const RequireSafeguardsAccess: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const { userInfoState } = useUserContext();
+  const allowed =
+    userInfoState?.companyRole === CompanyRole.DESIGNATED_NATIONAL_AUTHORITY ||
+    userInfoState?.companyRole === CompanyRole.PROJECT_DEVELOPER ||
+    userInfoState?.companyRole === CompanyRole.INDEPENDENT_CERTIFIER;
+
+  if (!allowed) {
+    return (
+      <Result
+        status="403"
+        title="403"
+        subTitle="Only a government (DNA), project developer or independent certifier user can access this page."
       />
     );
   }

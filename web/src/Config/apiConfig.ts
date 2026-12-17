@@ -253,6 +253,16 @@ export const API_PATHS = {
   PROJECT_SES_LATEST: (projectRefId: string, cycleNumber?: number) =>
     `national/projectSafeguards/latest?projectRefId=${encodeURIComponent(projectRefId)}` +
     (cycleNumber === undefined ? "" : `&cycleNumber=${cycleNumber}`),
+  // SAFEGUARD (SES) - the Risk Register and the versioned Risk Profile behind it (step 3).
+  // One row per project over the register summary view; then every version that project has
+  // filed; then one named version, expanded.
+  SES_REGISTER_QUERY: "national/projectSafeguards/register/query",
+  SES_REGISTER_VERSIONS: (projectRefId: string) =>
+    `national/projectSafeguards/versions?projectRefId=${encodeURIComponent(projectRefId)}`,
+  // By recordId, not by document or cycle: the version dropdown offers superseded revisions,
+  // which PROJECT_SES_RECORD and PROJECT_SES_LATEST cannot reach.
+  SES_REGISTER_RECORD_BY_ID: (recordId: string) =>
+    `national/projectSafeguards/recordById?recordId=${encodeURIComponent(recordId)}`,
   // COOPERATIVE APPROACH
   CA_HOST_PARTY: "national/cooperativeApproach/hostParty",
   AEF_HOST_PARTY: `national/cooperativeApproach/hostParty`

@@ -185,3 +185,53 @@ registerPartialUnique({
   columns: ["sourceDocumentRefId", "sourceDocumentVersion"],
   where: (r) => r.scope === AssessmentScope.RECORD,
 });
+
+// ----------------------------------------------------------------- register feed stub
+//
+// The Risk Register's feed reads a Postgres VIEW (DISTINCT ON over the record table, joined to
+// the project) through a query builder that uses ILIKE, IN and = ANY. None of that is something
+// an in-memory store can honestly imitate: a hand-rolled match would assert that the harness
+// agrees with itself, not that the SQL is right. The view's behaviour is covered end to end
+// instead - see tests/e2e/article6/safeguards-register.spec.ts.
+//
+// What IS worth asserting is the shape of the query the service builds: that a certifier gets an
+// assignment condition, that the category filter coalesces, that an unlisted sort key is
+// refused. So the stub records every fragment and parameter and hands back a fixed page.
+export interface RecordedQuery {
+  where: string[];
+  params: Record<string, any>;
+  order?: { col: string; dir: string };
+  offset?: number;
+  limit?: number;
+}
+
+export function registerRepoStub(rows: any[] = [], total = 0) {
+  const recorded: RecordedQuery = { where: [], params: {} };
+
+  const builder: any = {
+    where: (sql: string, params: any = {}) => builder.andWhere(sql, params),
+    andWhere: (sql: string, params: any = {}) => {
+      recorded.where.push(sql);
+      Object.assign(recorded.params, params);
+      return builder;
+    },
+    orderBy: (col: string, dir: string) => {
+      recorded.order = { col, dir };
+      return builder;
+    },
+    offset: (n: number) => {
+      recorded.offset = n;
+      return builder;
+    },
+    limit: (n: number) => {
+      recorded.limit = n;
+      return builder;
+    },
+    getManyAndCount: async () => [rows, total],
+  };
+
+  return {
+    recorded,
+    createQueryBuilder: () => builder,
+  } as any;
+}

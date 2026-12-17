@@ -27,7 +27,7 @@
 | `corresponding-adjustment.spec.ts` | 670 | 24 | 13 | 11 | Most comprehensive file; exercises the para 8 formula with several edge scenarios. |
 | `initial-report.spec.ts` | 731 | 23 | 11 | 12 | Pre-population, update merge, submit idempotency, 409 duplicate. One `.skip`. |
 | `cross-cutting.spec.ts` | 1074 | 20 | 6 | 14 | Flagship E2E, CASL matrix, sequencing invariants, immutability, drift behavior. |
-| `safeguards-register.spec.ts` | 588 | 12 | 5 | 7 | Project-side risk register: projection, version ladder, verifier ratings, and the three legacy fallbacks. Reads through psql because the register's own read endpoints are under test. |
+| `safeguards-register.spec.ts` | 851 | 19 | 7 | 12 | Project-side risk register: projection, version ladder, verifier ratings, the three legacy fallbacks, and the Risk Register / Risk Profile reads behind step 3. Projection assertions read through psql because the register's own read endpoints are under test; the step-3 feed is read through the API, since the feed IS a view and a set of filters with nothing underneath it to check against. |
 | **Total** | **4430** | **129** | **64** | **65** | — |
 
 Happy vs edge classified by test title and assertion depth: a test that asserts only `statusCode=200` is "happy path"; a test that asserts a specific error code, rejection reason, state transition guard, or formula value is "edge case".
@@ -332,8 +332,16 @@ same direction.
 | Zero-risk submission still writes a record | ✅ | `:465` | What makes "collected and empty" distinguishable from "not collected". |
 | Legacy report with no safeguards step | ✅ | `:489` | Projects nothing, `record` returns null rather than 404, and the certifier can still reach submit — neither stepper lets a user skip a step, so a step demanding data here would strand them. |
 | Risks feed filters by significance / SES standard | ✅ | `:529` | Including that a non-matching filter returns an empty page rather than everything. |
-| Certifier reads the developer's register | ✅ | `:563` | The IC's CASL rule is deliberately not conditioned on `companyId`: the record carries the developer's, so matching on it would hide exactly what the certifier reviews. |
+| Register feed is one row per project, newest version | ✅ | `:547` | A corrected project shows V1.1 and `versionCount` 2, not two rows and not V1.0 — the list resolves "newest" as highest cycle then highest revision, not `isLatest`. |
+| Register feed filters and sort whitelist | ✅ | `:571` | Category (coalescing the derived and screened values, as the column does), sector, and a 400 on an unlisted sort key rather than an interpolated one. |
+| Register feed scopes PD and IC | ✅ | `:624` | A developer sees its own company's projects, a certifier only the ones it is assigned to, the DNA all of them. The certifier scope is the project's `independentCertifiers`, not a company match — the record carries the developer's `companyId`. |
+| Version list and superseded read-back | ✅ | `:667` | Newest first, the superseded revision kept and expandable by `recordId`, which neither the by-document nor the latest read can reach. |
+| Unverified version reads back with empty verdicts | ✅ | `:710` | Empty, not absent: the Risk Profile renders the same fields either way and labels the version "Suspended before verification". |
+| Role with no register grant is refused | ✅ | `:757` | The routes pass `onlyInject` to `PoliciesGuardEx`, which refuses nobody — a role with no `Read(ProjectSesRecord)` rule produces no `abilityCondition`, which an unguarded feed reads as "no filter". Ministry and API get 403, not the portfolio. |
+| Overall category follows the certifier's rating | ✅ | `:784` | The stored `derivedRiskCategory` is the highest of the FINAL per-risk ratings — the certifier's where given, the developer's otherwise — and the list column follows because it reads the same value. |
+| Certifier reads the developer's register | ✅ | `:826` | The IC's CASL rule is deliberately not conditioned on `companyId`: the record carries the developer's, so matching on it would hide exactly what the certifier reviews. |
 | Stepper rendering of the register | ⚠ | — | API-level only. The disabled-field rendering, the "no template to load" banner and the zero-risk confirmation dialog are manual-QA steps (`manual-qa-article6.md`). |
+| Risk Register / Risk Profile pages in the browser | ⚠ | — | API-level only. The list's filter row, the version dropdown and the reused read-only register body are manual-QA steps (`manual-qa-article6.md`). |
 | Project developer denied another company's register | ❌ | — | Needs a second PD company in the seed data; the demo set has one. |
 | PDD-sourced register (cycle 0) | ❌ | — | Reserved in the schema, no UI in scope. |
 

@@ -10,6 +10,7 @@ import { ProjectSesMeasure } from "../entities/project.ses.measure.entity";
 import { ProjectSesIndicator } from "../entities/project.ses.indicator.entity";
 import { ProjectSesEvidence } from "../entities/project.ses.evidence.entity";
 import { ProjectSesAssessment } from "../entities/project.ses.assessment.entity";
+import { ProjectSesRegisterSummaryViewEntity } from "../view-entities/project.ses.register.summary.view.entity";
 
 import { ProjectSafeguardsService } from "./project-safeguards.service";
 import { ProjectSafeguardsQueryService } from "./project-safeguards-query.service";
@@ -29,6 +30,8 @@ import { ProjectSafeguardsQueryService } from "./project-safeguards-query.servic
       ProjectSesIndicator,
       ProjectSesEvidence,
       ProjectSesAssessment,
+      // Read-only: the Risk Register list page's feed.
+      ProjectSesRegisterSummaryViewEntity,
     ]),
     UtilModule,
     RiskProfileTemplateModule,
