@@ -9,6 +9,7 @@ import { useConnection } from '../../Context/ConnectionContext/connectionContext
 import { RequireSafeguardsAccess } from '../../Components/Common/AccessControl/RequireDnaAccess';
 import { TimedPageInfoTitle } from '../../Components/Common/TimedPageInfoTitle/TimedPageInfoTitle';
 import { API_PATHS } from '../../Config/apiConfig';
+import { ROUTES } from '../../Config/uiRoutingConfig';
 import {
   OverallRiskCategory,
   OVERALL_RISK_CATEGORY_OPTIONS,
@@ -54,6 +55,11 @@ const RiskRegisterList = () => {
   const openProfile = (projectRefId: string) =>
     navigate(`/safeguards/riskRegister/${encodeURIComponent(projectRefId)}`);
 
+  // A row is a project, so clicking it opens that project - the same page the Project Details
+  // list opens. The register itself stays one menu click away (View Risk Profile).
+  const openProject = (projectRefId: string) =>
+    navigate(ROUTES.PROGRAMME_DETAILS_BY_ID(projectRefId));
+
   // The three-dot row menu, as Popover + List with the global `.action-menu` styling - the same
   // interaction as the Risk Profile Template list and User management.
   const actionMenu = (record: any) => (
@@ -82,6 +88,12 @@ const RiskRegisterList = () => {
       dataIndex: 'projectName',
       key: 'projectName',
       sorter: true,
+      // Names are the one column read as text rather than scanned as a value, and a long one
+      // centred in its cell has no common left edge to scan down. The table's global style
+      // centres every header and cell with !important, so the override is a class on the
+      // column - see .project-name-column in the stylesheet - not an inline align.
+      className: 'project-name-column',
+      align: 'left' as const,
       render: (name: string, record: any) => name ?? record.projectRefId,
     },
     {
@@ -126,12 +138,17 @@ const RiskRegisterList = () => {
       width: 6,
       align: 'right' as const,
       render: (_: any, record: any) => (
-        <Popover placement="bottomRight" content={actionMenu(record)} trigger="click">
-          <EllipsisOutlined
-            rotate={90}
-            style={{ fontWeight: 600, fontSize: '1rem', cursor: 'pointer' }}
-          />
-        </Popover>
+        // React synthetic events bubble through portals, so a click inside the popover's menu
+        // would otherwise reach the row and navigate to the project as well as opening the
+        // profile. Stopped here, at the wrapper that contains both the icon and the portal.
+        <span onClick={(e) => e.stopPropagation()}>
+          <Popover placement="bottomRight" content={actionMenu(record)} trigger="click">
+            <EllipsisOutlined
+              rotate={90}
+              style={{ fontWeight: 600, fontSize: '1rem', cursor: 'pointer' }}
+            />
+          </Popover>
+        </span>
       ),
     },
   ];
@@ -320,6 +337,10 @@ const RiskRegisterList = () => {
               },
             }}
             onChange={(_pagination, _filters, sorter) => handleTableChange(sorter)}
+            onRow={(record) => ({
+              onClick: () => openProject(record.projectRefId),
+              style: { cursor: 'pointer' },
+            })}
           />
         </div>
       </div>

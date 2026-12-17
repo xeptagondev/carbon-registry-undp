@@ -38,6 +38,24 @@
     margin-bottom: 16px;
   }
 
+  // Left-aligned project names, header and body. common.table.scss centres both with
+  // !important (the header) and an inherited text-align (the body), so this has to outrank
+  // them rather than merely come later. The sorter icon is absolutely positioned inside the
+  // header, so it keeps its place at the right edge.
+  .common-table-class .ant-table {
+    .ant-table-thead > tr > th.project-name-column {
+      text-align: left !important;
+
+      .ant-table-column-sorters {
+        padding: 0 22px 0 0;
+      }
+    }
+
+    .ant-table-tbody > tr > td.project-name-column {
+      text-align: left;
+    }
+  }
+
   // The four category boxes tick in the colour of the pill they filter for, fed per box as
   // --category-color (see riskRegisterList.tsx). The "All" box is deliberately left on the
   // theme's own colour: it stands for every category, so borrowing any one of theirs would
