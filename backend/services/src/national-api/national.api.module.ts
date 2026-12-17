@@ -25,6 +25,7 @@ import { InitialReportController } from "./initial-report.controller";
 import { ItmoAccountController } from "./itmo-account.controller";
 import { AdminController } from "./admin.controller";
 import { CadTrustSyncController } from "./cadtrust-sync.controller";
+import { ProjectSafeguardsController } from "./project-safeguards.controller";
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { CadTrustSyncController } from "./cadtrust-sync.controller";
     CooperativeApproachController,
     RiskProfileTemplateController,
     RiskProfileReviewQueueController,
+    ProjectSafeguardsController,
     CorrespondingAdjustmentController,
     InitialReportController,
     ItmoAccountController,

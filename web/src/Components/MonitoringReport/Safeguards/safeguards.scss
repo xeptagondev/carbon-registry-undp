@@ -1,0 +1,102 @@
+// The project-side safeguards register, shared by the Monitoring and Verification Reports.
+// Deliberately layout-only: colours come from the theme the rest of the report steps use.
+
+.monitoring-safeguards-version-label {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.monitoring-safeguards-profile-hint {
+  margin-bottom: 16px;
+}
+
+.monitoring-safeguards-profile-hint {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.monitoring-safeguards-risk-card {
+  margin-bottom: 16px;
+
+  .ant-collapse-header {
+    align-items: center;
+  }
+}
+
+.monitoring-safeguards-risk-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .monitoring-safeguards-risk-number {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  // The statement can be a full sentence; it truncates rather than pushing the significance tag
+  // and the counts off the header, which are what the card is triaged by while collapsed.
+  .monitoring-safeguards-risk-statement {
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .monitoring-safeguards-risk-counts {
+    font-size: 12px;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+}
+
+.monitoring-safeguards-section-title {
+  font-weight: 600;
+  margin: 20px 0 12px;
+}
+
+.monitoring-safeguards-measure-card,
+.monitoring-safeguards-indicator-card {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 6px;
+  padding: 16px 16px 0;
+  margin-bottom: 12px;
+}
+
+.monitoring-safeguards-criteria {
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+  padding: 12px 0;
+  margin-top: 4px;
+
+  .monitoring-safeguards-criteria-title {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+
+  .monitoring-safeguards-criteria-band {
+    font-size: 13px;
+  }
+}
+
+// The certifier's verdict sits directly under the bands it is given against, so the two read
+// together rather than requiring a scroll between them.
+.monitoring-safeguards-vvb-rating {
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  padding-top: 12px;
+}
+
+.monitoring-safeguards-add-button,
+.monitoring-safeguards-add-risk-button {
+  margin-bottom: 16px;
+}
+
+.monitoring-safeguards-add-risk-button {
+  width: 100%;
+}
+
+.monitoring-safeguards-empty {
+  margin: 24px 0;
+}

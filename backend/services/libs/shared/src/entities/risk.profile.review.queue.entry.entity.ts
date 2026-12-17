@@ -51,6 +51,12 @@ export class RiskProfileReviewQueueEntry extends EntitySubject {
   @Column("varchar", { array: true, nullable: true })
   submittedMeansOfVerification?: string[];
 
+  // Only arrives when itemType is RISK. A developer typing their own risk picks its SES
+  // standards on the monitoring form - the one part of a custom risk that is already
+  // structured - so it is carried here rather than re-chosen from scratch on review.
+  @Column("varchar", { array: true, nullable: true })
+  submittedSesStandards?: string[];
+
   @Column({ type: "varchar" })
   projectRefId: string;
 

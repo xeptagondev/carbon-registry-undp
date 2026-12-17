@@ -35,6 +35,7 @@ import { DocumentEntity } from "../entities/document.entity";
 import { ProjectEntity } from "../entities/projects.entity";
 import { CooperativeApproach } from "../entities/cooperative.approach.entity";
 import { RiskProfileTemplate } from "../entities/risk.profile.template.entity";
+import { ProjectSesRecord } from "../entities/project.ses.record.entity";
 import { RiskProfileReviewQueueEntry } from "../entities/risk.profile.review.queue.entry.entity";
 import { CorrespondingAdjustment } from "../entities/corresponding.adjustment.entity";
 import { InitialReport } from "../entities/initial.report.entity";
@@ -176,6 +177,10 @@ export class CaslAbilityFactory {
         // UNDP SES risk profile templates. Read for the whole DNA block including
         // ViewOnly; authoring is Root/Admin only, below.
         can(Action.Read, RiskProfileTemplate);
+        // The project-side safeguards registers written against those templates, across every
+        // company: the whole point of the Risk Register is a portfolio view, and the DNA is who
+        // it is for. Unconditioned, for the same reason Programme and ProjectEntity are.
+        can(Action.Read, ProjectSesRecord);
         // Dec 2/CMA.3 Annex para 29: DNA has full visibility into the
         // Party's ITMO accounts (holding + retirement + cancellation
         // buckets) so AEF Holdings reports can be produced.
@@ -263,6 +268,11 @@ export class CaslAbilityFactory {
         // against. CASL cannot express "but never a Draft version", because that is the
         // status of a row in another table - the version/export endpoint enforces it.
         can(Action.Read, RiskProfileTemplate);
+        // A certifier reads the register it is verifying. Deliberately NOT conditioned on
+        // companyId: the record carries the DEVELOPER's companyId, so matching on it would hide
+        // from a certifier exactly the registers it exists to review. What scopes a certifier is
+        // the project-level independentCertifiers assignment, checked in the document endpoints.
+        can(Action.Read, ProjectSesRecord);
         can([Action.Read], ProgrammeDocument);
         can(Action.Read, Programme, {
           currentStage: { $in: [ProgrammeStage.AUTHORISED] },
@@ -299,6 +309,19 @@ export class CaslAbilityFactory {
         // Read only, and never a Draft version - see the certifier block above. Step 2
         // adds the project-side risk register that consumes what is read here.
         can(Action.Read, RiskProfileTemplate);
+        // A developer reads its own company's registers and no one else's. Conditioned here
+        // because the register feed is a portfolio-wide query by design - an unconditioned
+        // grant would hand one developer every other developer's safeguards findings. The
+        // condition is what PoliciesGuardEx turns into the request's abilityCondition.
+        //
+        // Because of that condition the safeguards endpoints must pass onlyInject to the guard:
+        // its check builds a bare ProjectSesRecord from the request body, which a GET does not
+        // have, so the condition tests companyId against undefined and fails closed. The
+        // single-record reads enforce the same scope in the query service instead - see
+        // assertCompanyScope. Dropping the condition here would silently widen the feed.
+        can(Action.Read, ProjectSesRecord, {
+          companyId: { $eq: user.companyId },
+        });
         // can(Action.Read, Programme, {
         //   currentStage: { $eq: ProgrammeStage.AUTHORISED },
         // });

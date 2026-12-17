@@ -8,6 +8,14 @@ import { RiskProfileIndicator } from "../entities/risk.profile.indicator.entity"
 import { RiskProfileRiskMeasureLink } from "../entities/risk.profile.risk.measure.link.entity";
 import { RiskProfileRiskIndicatorLink } from "../entities/risk.profile.risk.indicator.link.entity";
 import { RiskProfileReviewQueueEntry } from "../entities/risk.profile.review.queue.entry.entity";
+// Step 2's register tables. Served by the same store because step 2 is the review queue's
+// only producer: a spec that submits a register and then asserts on the queue has to see both.
+import { ProjectSesRecord } from "../entities/project.ses.record.entity";
+import { ProjectSesRisk } from "../entities/project.ses.risk.entity";
+import { ProjectSesMeasure } from "../entities/project.ses.measure.entity";
+import { ProjectSesIndicator } from "../entities/project.ses.indicator.entity";
+import { ProjectSesEvidence } from "../entities/project.ses.evidence.entity";
+import { ProjectSesAssessment } from "../entities/project.ses.assessment.entity";
 import {
   RiskProfileItemStatus,
   RiskProfileVersionStatus,
@@ -32,12 +40,58 @@ import { Role } from "../casl/role.enum";
 // statement throws rather than returning an empty result, so a new query in the service
 // shows up here as a failing test instead of as silently absent behaviour.
 
+// ----------------------------------------------------------------- partial unique indexes
+
+// Partial unique indexes (UNIQUE ... WHERE) cannot be expressed in TypeORM decorators, so they
+// live only in hand-written migration SQL - which means a harness that ignores them lets
+// through exactly the bugs they exist to stop. Two rows claiming to be the current revision of
+// one cycle is the obvious one, and Postgres rejects it at the statement, not at commit.
+// Specs register the indexes their tables carry; the store then enforces them on every write.
+type PartialUnique = {
+  entity: any;
+  name: string;
+  columns: string[];
+  where: (row: any) => boolean;
+};
+
+const partialUniques: PartialUnique[] = [];
+
+export const registerPartialUnique = (index: PartialUnique) => {
+  if (!partialUniques.some((i) => i.name === index.name)) partialUniques.push(index);
+};
+
+// Mirrors Postgres: the write is rejected if another row already satisfies the predicate with
+// the same key. Thrown with the index name so a spec failure reads like the production error.
+const assertPartialUniques = (entity: any, row: any, siblings: any[]) => {
+  for (const index of partialUniques) {
+    if (index.entity !== entity || !index.where(row)) continue;
+    const key = index.columns.map((c) => String(row[c])).join("|");
+    const clash = siblings.some(
+      (other) =>
+        other !== row &&
+        index.where(other) &&
+        index.columns.map((c) => String(other[c])).join("|") === key
+    );
+    if (clash) {
+      throw new Error(
+        `duplicate key value violates unique constraint "${index.name}"`
+      );
+    }
+  }
+};
+
 // ----------------------------------------------------------------- in-memory manager
 
 const PRIMARY_KEY = new Map<any, string>([
   [RiskProfileTemplate, "templateId"],
   [RiskProfileTemplateVersion, "versionId"],
   [RiskProfileReviewQueueEntry, "entryId"],
+  [ProjectSesRecord, "recordId"],
+  [ProjectSesRisk, "riskId"],
+  [ProjectSesMeasure, "measureId"],
+  [ProjectSesIndicator, "indicatorId"],
+  [ProjectSesEvidence, "evidenceId"],
+  [ProjectSesAssessment, "assessmentId"],
 ]);
 const pkOf = (entity: any): string => PRIMARY_KEY.get(entity) ?? "id";
 
@@ -74,6 +128,12 @@ const ALL_ENTITIES = [
   RiskProfileRiskMeasureLink,
   RiskProfileRiskIndicatorLink,
   RiskProfileReviewQueueEntry,
+  ProjectSesRecord,
+  ProjectSesRisk,
+  ProjectSesMeasure,
+  ProjectSesIndicator,
+  ProjectSesEvidence,
+  ProjectSesAssessment,
 ];
 
 function matches(row: any, where: any): boolean {
@@ -123,15 +183,24 @@ export class FakeDb {
       return opts.take === undefined ? out : out.slice(0, opts.take);
     },
 
+    // `order` is honoured here, not just on find. Real TypeORM applies it to findOne too, and
+    // a fake that ignores it reports the wrong row as "the latest" while the production query is
+    // correct - a false failure that sends you looking for a bug in the service.
     findOne: async (entity: any, opts: any = {}) => {
-      const hit = this.rows(entity).find((r) => matches(r, opts.where ?? {}));
-      return hit ? { ...hit } : null;
+      const hits = sortBy(
+        this.rows(entity).filter((r) => matches(r, opts.where ?? {})),
+        opts.order
+      );
+      return hits.length ? { ...hits[0] } : null;
     },
 
     getRepository: (entity: any) => ({
       findOne: async (opts: any = {}) => {
-        const hit = this.rows(entity).find((r) => matches(r, opts.where ?? {}));
-        return hit ? { ...hit } : null;
+        const hits = sortBy(
+          this.rows(entity).filter((r) => matches(r, opts.where ?? {})),
+          opts.order
+        );
+        return hits.length ? { ...hits[0] } : null;
       },
     }),
 
@@ -142,9 +211,11 @@ export class FakeDb {
         : undefined;
       if (existing) {
         Object.assign(existing, obj);
+        assertPartialUniques(entity, existing, this.rows(entity));
         return { ...existing };
       }
       const row = { ...obj, [pk]: obj[pk] ?? this.uuid(pk) };
+      assertPartialUniques(entity, row, this.rows(entity));
       this.rows(entity).push(row);
       return { ...row };
     },
@@ -153,7 +224,9 @@ export class FakeDb {
       const pk = pkOf(entity);
       const list = Array.isArray(payload) ? payload : [payload];
       for (const obj of list) {
-        this.rows(entity).push({ ...obj, [pk]: obj[pk] ?? this.uuid(pk) });
+        const inserted = { ...obj, [pk]: obj[pk] ?? this.uuid(pk) };
+        assertPartialUniques(entity, inserted, this.rows(entity));
+        this.rows(entity).push(inserted);
       }
       return { identifiers: [] };
     },
@@ -164,7 +237,10 @@ export class FakeDb {
           ? { [pkOf(entity)]: criteria }
           : criteria;
       const hits = this.rows(entity).filter((r) => matches(r, where));
-      for (const r of hits) Object.assign(r, patch);
+      for (const r of hits) {
+        Object.assign(r, patch);
+        assertPartialUniques(entity, r, this.rows(entity));
+      }
       return { affected: hits.length };
     },
 
@@ -213,6 +289,43 @@ export class FakeDb {
       throw new Error(`unexpected SQL in test: ${sql}`);
     },
 
+    // Enough of a query builder for the register's revision allocator, which is the one place
+    // a service here reaches past find/findOne - it needs SELECT ... FOR UPDATE, and the lock is
+    // the point. Conditions are parsed out of the SQL fragments rather than interpreted: the
+    // parameters are what the assertions care about, and an unrecognised fragment throws so a
+    // new condition in the service surfaces as a failing test rather than as a silent match-all.
+    createQueryBuilder: (entity: any, _alias: string) => {
+      const conditions: Record<string, any> = {};
+      let order: any = {};
+      const builder: any = {
+        setLock: () => builder,
+        where: (sql: string, params: any = {}) => {
+          builder.andWhere(sql, params);
+          return builder;
+        },
+        andWhere: (sql: string, params: any = {}) => {
+          const match = sql.match(/"(\w+)" = :(\w+)/);
+          if (!match) throw new Error(`FakeDb: unsupported where fragment "${sql}"`);
+          conditions[match[1]] = params[match[2]];
+          return builder;
+        },
+        orderBy: (sql: string, dir: string) => {
+          const match = sql.match(/"(\w+)"/);
+          if (!match) throw new Error(`FakeDb: unsupported order fragment "${sql}"`);
+          order = { [match[1]]: dir };
+          return builder;
+        },
+        getMany: async () =>
+          sortBy(
+            this.rows(entity)
+              .filter((r) => matches(r, conditions))
+              .map((r) => ({ ...r })),
+            order
+          ),
+      };
+      return builder;
+    },
+
     // No rollback: every test expecting a rejection is arranged so the throw lands before
     // any write, which is the same ordering the production transaction relies on.
     transaction: async (fn: any) => fn(this.manager),
@@ -222,8 +335,11 @@ export class FakeDb {
     return {
       manager: this.manager,
       findOne: async (opts: any = {}) => {
-        const hit = this.rows(entity).find((r) => matches(r, opts.where ?? {}));
-        return hit ? { ...hit } : null;
+        const hits = sortBy(
+          this.rows(entity).filter((r) => matches(r, opts.where ?? {})),
+          opts.order
+        );
+        return hits.length ? { ...hits[0] } : null;
       },
       find: async (opts: any = {}) => {
         const out = this.rows(entity)

@@ -23,6 +23,9 @@ import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity
 import { CompanyService } from "../company/company.service";
 import { FileHandlerInterface } from "../file-handler/filehandler.interface";
 import { toStorageKey } from "../file-handler/storage-key";
+import { ProjectSafeguardsService } from "../project-safeguards/project-safeguards.service";
+import { ProjectSafeguardsValidator } from "../project-safeguards/project-safeguards.validator";
+import { ProjectSafeguardsQueryService } from "../project-safeguards/project-safeguards-query.service";
 import { plainToClass, plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { DocType } from "../enum/document.type";
@@ -75,7 +78,9 @@ export class DocumentManagementService {
     private readonly serialNumberManagementService: SerialNumberManagementService,
     private readonly counterService: CounterService,
     private readonly noObjectionLetterGenerateService: NoObjectionLetterGenerateService,
-    private readonly cadTrustSyncEnqueue: CadTrustSyncEnqueueService
+    private readonly cadTrustSyncEnqueue: CadTrustSyncEnqueueService,
+    private readonly projectSafeguardsService: ProjectSafeguardsService,
+    private readonly projectSafeguardsQueryService: ProjectSafeguardsQueryService
   ) {}
 
   async addDocument(addDocumentDto: BaseDocumentDto, user: User) {
@@ -563,6 +568,11 @@ export class DocumentManagementService {
             .transaction(async (em) => {
               let documentVersion;
               let activityId;
+              // The register's major version number. An activity IS one monitoring cycle, so
+              // this is read off whichever activity the document ends up filed under rather
+              // than counted again later - a second lookup is the one read that could
+              // disagree with it.
+              let activityVersion: number;
               if (
                 !lastActivity ||
                 lastActivity.state ==
@@ -575,6 +585,7 @@ export class DocumentManagementService {
                 const savedActivity = await em.save(ActivityEntity, activity);
 
                 activityId = savedActivity.id;
+                activityVersion = savedActivity.version;
                 documentVersion = 1;
               } else {
                 const lastMonitoringReport = (
@@ -594,11 +605,34 @@ export class DocumentManagementService {
                   { state: ActivityStateEnum.MONITORING_REPORT_UPLOADED }
                 );
                 activityId = lastActivity.id;
+                activityVersion = lastActivity.version;
                 documentVersion = lastMonitoringReport.version + 1;
               }
               newDoc.version = documentVersion;
               newDoc.activityId = activityId;
               savedDoc = await this.documentRepository.save(newDoc);
+
+              // The safeguards register, projected into its own tables from the same payload.
+              // Inside this transaction on purpose: a register that committed while its report
+              // rolled back would be a period of safeguards data belonging to a report nobody
+              // submitted. A monitoring report carrying no safeguards step - every report filed
+              // before this feature - projects nothing and is not an error.
+              await this.projectSafeguardsService.projectFromMonitoringReport(
+                newDoc.content?.safeguards,
+                {
+                  projectRefId: project.refId,
+                  projectName: project.title,
+                  companyId: user.companyId,
+                  sector: ProjectSafeguardsService.toProjectSector(project.sector),
+                  activityId,
+                  activityVersion,
+                  sourceDocumentRefId: savedDoc.id,
+                  sourceDocumentVersion: savedDoc.version,
+                },
+                user,
+                em
+              );
+
               await this.logProjectStage(
                 project.refId,
                 ProjectAuditLogType.MONITORING_REPORT_SUBMITTED,
@@ -786,6 +820,39 @@ export class DocumentManagementService {
               newDoc.version = documentVersion;
               newDoc.activityId = activityId;
               savedDoc = await this.documentRepository.save(newDoc);
+
+              // The certifier's safeguards verdicts, attached to the register the monitoring
+              // report submitted. No register of its own and no version of its own: the step
+              // renders the developer's rows read-only, so re-storing them would create a second
+              // version of the truth to reconcile.
+              //
+              // A no-op when that monitoring report carried no register, which is every report
+              // filed before this feature. Silently so, by design - the alternative strands the
+              // certifier on a step they cannot satisfy, and neither stepper lets them skip one.
+              const monitoringDoc = await em.findOne(DocumentEntity, {
+                where: {
+                  activityId: lastActivity.id,
+                  programmeId: project.refId,
+                  type: DocumentTypeEnum.MONITORING,
+                },
+                order: { version: "DESC" },
+              });
+              await this.projectSafeguardsService.applyVerification(
+                newDoc.content?.safeguards,
+                {
+                  projectRefId: project.refId,
+                  projectName: project.title,
+                  companyId: user.companyId,
+                  sector: ProjectSafeguardsService.toProjectSector(project.sector),
+                  activityId,
+                  activityVersion: lastActivity.version,
+                  sourceDocumentRefId: savedDoc.id,
+                  sourceDocumentVersion: savedDoc.version,
+                },
+                monitoringDoc?.id,
+                user,
+                em
+              );
               await this.logProjectStage(
                 project.refId,
                 ProjectAuditLogType.VERIFICATION_REPORT_SUBMITTED,
@@ -965,6 +1032,11 @@ export class DocumentManagementService {
     monitoringData: any,
     projectRefId: string
   ) {
+    // Validated first, before any file is uploaded, rather than only at projection time. A
+    // developer whose payload is rejected after their evidence has already been written to
+    // storage leaves orphaned files behind a report that was never created.
+    ProjectSafeguardsValidator.validateRegister(monitoringData?.safeguards);
+
     if (
       monitoringData?.appendix?.a_uploadDoc &&
       monitoringData.appendix.a_uploadDoc.length > 0
@@ -994,6 +1066,8 @@ export class DocumentManagementService {
     verificationData: any,
     projectRefId: string
   ): Promise<void> {
+    ProjectSafeguardsValidator.validateVerification(verificationData?.safeguards);
+
     if (
       verificationData?.appendix?.appendix1Documents &&
       verificationData?.appendix?.appendix1Documents.length > 0
@@ -1006,6 +1080,17 @@ export class DocumentManagementService {
       verificationData.appendix.appendix1Documents = docUrls;
     }
   }
+
+  // Uploads every evidence file inside a safeguards register and rewrites the payload with the
+  // storage keys the file handler returned, exactly as the appendix and baseline uploads do.
+  //
+  // The payload is walked rather than collected into one flat list because each file has to be
+  // written back to the field it came from: the projection reads evidence per indicator, and a
+  // key put back in the wrong place attaches a photograph to the wrong reported value.
+  //
+  // uploadDocument handles both cases a client can send - a fresh data URI, and a key the client
+  // echoed back from a document it was shown, which it returns via toStorageKey rather than
+  // re-uploading.
 
 public async uploadDocument(type: DocType, id: string, data: string) {
     let filetype;
@@ -1956,6 +2041,17 @@ private getFileExtension = (file: string): string => {
                 status: DocumentStatus.IC_REJECTED,
               }
             );
+            // The register record follows the document. Without this the register keeps
+            // charting a returned report's risks as live data: the document goes IC_REJECTED
+            // and the activity goes MONITORING_REPORT_REJECTED, but the record would stay
+            // Submitted and keep its isLatest flag, so every "current state" read still
+            // returns it.
+            await this.projectSafeguardsQueryService.syncRecordStatus(
+              document.id,
+              DocumentStatus.IC_REJECTED,
+              user?.name ?? user?.id?.toString(),
+              em
+            );
             await this.logProjectStage(
               project.refId,
               ProjectAuditLogType.MONITORING_REPORT_REJECTED,
@@ -1997,6 +2093,15 @@ private getFileExtension = (file: string): string => {
           EmailTemplates.MONITORING_APPROVE,
           { icOrganisationName: ICCompany.name },
           project.refId
+        );
+        // The other half of the register following the document: a record nobody confirmed
+        // and a record the certifier accepted must not read the same on a dashboard that
+        // informs issuance. No transaction here because the approve path has none - the stage
+        // update went through the ledger above - so this is a single statement on its own.
+        await this.projectSafeguardsQueryService.syncRecordStatus(
+          document.id,
+          DocumentStatus.IC_APPROVED,
+          user?.name ?? user?.id?.toString()
         );
         await this.logProjectStage(
           project.refId,

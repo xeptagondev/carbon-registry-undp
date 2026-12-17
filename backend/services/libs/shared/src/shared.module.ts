@@ -30,6 +30,7 @@ import { CooperativeApproachModule } from "./cooperative-approach/cooperative-ap
 import { CorrespondingAdjustmentModule } from "./corresponding-adjustment/corresponding-adjustment.module";
 import { InitialReportModule } from "./initial-report/initial-report.module";
 import { RiskProfileTemplateModule } from "./risk-profile-template/risk-profile-template.module";
+import { ProjectSafeguardsModule } from "./project-safeguards/project-safeguards.module";
 import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
 
 @Module({
@@ -65,6 +66,7 @@ import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
     InitialReportModule,
     ItmoAccountModule,
     RiskProfileTemplateModule,
+    ProjectSafeguardsModule,
   ],
   providers: [SharedService],
   exports: [
@@ -100,6 +102,7 @@ import { ItmoAccountModule } from "./itmo-account/itmo-account.module";
     InitialReportModule,
     ItmoAccountModule,
     RiskProfileTemplateModule,
+    ProjectSafeguardsModule,
   ],
 })
 export class SharedModule {}

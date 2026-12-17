@@ -235,6 +235,24 @@ export const API_PATHS = {
     (templateId ? `?templateId=${templateId}` : ""),
   RPT_REVIEW_ADD: "national/riskProfileReviewQueue/addToDraft",
   RPT_REVIEW_REJECT: "national/riskProfileReviewQueue/reject",
+  // The ACTIVE version of one sector's template, with the risk-to-measure and
+  // risk-to-indicator links a project's register needs to suggest items per risk. Distinct from
+  // RPT_ITEM_OPTIONS, which returns the four lists flat for the registry's own editor.
+  RPT_ACTIVE_PROFILE: (sector: string) =>
+    `national/riskProfileTemplate/activeProfile?sector=${encodeURIComponent(sector)}`,
+  // SAFEGUARD (SES) - the project-side risk register (step 2). Read-only: a register is only
+  // ever written as part of submitting a Monitoring or Verification Report.
+  PROJECT_SES_RECORD: (sourceDocumentRefId: string | number) =>
+    `national/projectSafeguards/record?sourceDocumentRefId=${sourceDocumentRefId}`,
+  // Resolves the register an activity's CURRENT monitoring cycle carries, without naming a
+  // document. Used to reopen a Verification Report's safeguards step: navigation state - which
+  // document it reviews - does not survive a refresh or a direct link, but the activityId on
+  // the verification document itself does.
+  PROJECT_SES_BY_ACTIVITY: (activityId: string | number) =>
+    `national/projectSafeguards/forActivity?activityId=${activityId}`,
+  PROJECT_SES_LATEST: (projectRefId: string, cycleNumber?: number) =>
+    `national/projectSafeguards/latest?projectRefId=${encodeURIComponent(projectRefId)}` +
+    (cycleNumber === undefined ? "" : `&cycleNumber=${cycleNumber}`),
   // COOPERATIVE APPROACH
   CA_HOST_PARTY: "national/cooperativeApproach/hostParty",
   AEF_HOST_PARTY: `national/cooperativeApproach/hostParty`

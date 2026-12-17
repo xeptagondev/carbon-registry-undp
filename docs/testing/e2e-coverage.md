@@ -27,9 +27,18 @@
 | `corresponding-adjustment.spec.ts` | 670 | 24 | 13 | 11 | Most comprehensive file; exercises the para 8 formula with several edge scenarios. |
 | `initial-report.spec.ts` | 731 | 23 | 11 | 12 | Pre-population, update merge, submit idempotency, 409 duplicate. One `.skip`. |
 | `cross-cutting.spec.ts` | 1074 | 20 | 6 | 14 | Flagship E2E, CASL matrix, sequencing invariants, immutability, drift behavior. |
+| `safeguards-register.spec.ts` | 588 | 12 | 5 | 7 | Project-side risk register: projection, version ladder, verifier ratings, and the three legacy fallbacks. Reads through psql because the register's own read endpoints are under test. |
 | **Total** | **4430** | **129** | **64** | **65** | — |
 
 Happy vs edge classified by test title and assertion depth: a test that asserts only `statusCode=200` is "happy path"; a test that asserts a specific error code, rejection reason, state transition guard, or formula value is "edge case".
+
+**The Total row is stale and was already stale before this entry**: it sums the
+seven rows above it, while the header counts 11 spec files and 189 active tests
+and the directory now holds 12 spec files. `programme-lifecycle`,
+`credit-issuance`, `credit-transfer` and `retirement` were never given rows.
+Recounting the whole table is its own pass; the safeguards row is accurate on
+its own terms and the total is left untouched rather than made to look
+authoritative.
 
 ---
 
@@ -298,6 +307,35 @@ Features in matrix: CA, IR, CA-ADJ, AEF. **CreditTransfer** ✅ covered at `cred
 | Deactivate user | ❌ | — | |
 | Upload / version a project document (PDD / VR) | ❌ | — | |
 | i18n language switch | ❌ | — | |
+
+---
+
+### Safeguards risk register (project_ses_*)
+
+Covered by `safeguards-register.spec.ts`. Most assertions read the register
+tables with psql rather than going through the register's own read endpoints,
+because those endpoints are themselves under test — asserting the projection
+through the service that writes it would pass even if both were wrong in the
+same direction.
+
+| Flow | Status | Citation | Note |
+|---|---|---|---|
+| Active profile carries per-risk measure / indicator links | ✅ | `safeguards-register.spec.ts:70` | `getOptions()` returns flat lists with no links and cannot drive the form; this locks the `activeProfile` contract the step depends on. |
+| Monitoring report projects the register | ✅ | `:92` | Row counts, `derivedRiskCategory` off the significance matrix, `valueNumeric` parsed out of free text, criteria snapshot. |
+| Evidence stored as a bare storage key | ✅ | `:178` | A stored key that already reads as a URL means the inbound `toStorageKey()` was skipped and every later `getUrl()` double-wraps. |
+| Custom item reaches the review queue exactly once | ✅ | `:207` | `sourceKey` idempotency; also checks the DNA curator can see the entry. |
+| Version ladder V1.0 → V1.1 → V2.0 | ✅ | `:244` | Reject → correct → approve → next cycle; exactly one `isLatest` row per cycle throughout; `supersedesRecordId` chains inside a cycle and is null across one. |
+| Record status follows the document | ✅ | `:244` | `IC_REJECTED` → `Returned`, `IC_APPROVED` → `Accepted`. Without it the register keeps charting a returned report as live data. |
+| Per-indicator ratings attach to real `indicatorId`s | ✅ | `:304` | Plus the single `Record`-scope row that holds the Remarks box. |
+| Re-submitted verification keeps version 1's ratings | ✅ | `:359` | Why the rating is a row keyed by `(targetId, sourceDocumentRefId, sourceDocumentVersion)` and not a column on the indicator. |
+| Sector with no published profile | ✅ | `:411` | `profileAvailable=false`, every item `Custom`, nothing blocked. |
+| Zero-risk submission still writes a record | ✅ | `:465` | What makes "collected and empty" distinguishable from "not collected". |
+| Legacy report with no safeguards step | ✅ | `:489` | Projects nothing, `record` returns null rather than 404, and the certifier can still reach submit — neither stepper lets a user skip a step, so a step demanding data here would strand them. |
+| Risks feed filters by significance / SES standard | ✅ | `:529` | Including that a non-matching filter returns an empty page rather than everything. |
+| Certifier reads the developer's register | ✅ | `:563` | The IC's CASL rule is deliberately not conditioned on `companyId`: the record carries the developer's, so matching on it would hide exactly what the certifier reviews. |
+| Stepper rendering of the register | ⚠ | — | API-level only. The disabled-field rendering, the "no template to load" banner and the zero-risk confirmation dialog are manual-QA steps (`manual-qa-article6.md`). |
+| Project developer denied another company's register | ❌ | — | Needs a second PD company in the seed data; the demo set has one. |
+| PDD-sourced register (cycle 0) | ❌ | — | Reserved in the schema, no UI in scope. |
 
 ---
 

@@ -5,7 +5,7 @@ import { ROUTES } from '../../Config/uiRoutingConfig';
 
 const VerificationReport = () => {
   const navigate = useNavigate();
-  const { i18n } = useTranslation(['common', 'verificationReport']);
+  const { i18n } = useTranslation(['common', 'verificationReport', 'safeguardsRegister']);
 
   const onNavigateToProgrammeManagementView = () => {
     navigate(ROUTES.VIEW_PROGRAMMES);

@@ -230,7 +230,7 @@ export const AppendixStep = (props: VerificationStepProps) => {
 
   return (
     <>
-      {current === 10 && (
+      {current === 11 && (
         <div>
           <div className="step-form-container">
             {(state?.mode === FormMode.CREATE ||

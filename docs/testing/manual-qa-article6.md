@@ -240,7 +240,128 @@ its reference; Submit is blocked with zero approaches; a non-Draft CA cannot be 
 
 ---
 
-## 9. Cross-role permission spot-checks (CASL)
+## 9. Safeguards risk register — monitoring + verification (UNDP SES)
+
+Needs a **published Agriculture risk profile** first: as DNA, go to
+`/riskProfileTemplates`, open or create the Agriculture template, add at least
+one activity, two risks, two measures and one indicator to the draft, then
+**Publish**. Note the version number the publish dialog reports — the register
+pins to it and shows it in the step's helper text.
+
+### 9.1 Developer fills the register
+
+As **PD Admin**, on an **authorised** Agriculture project whose PDD carries a
+safeguards screening, open the Monitoring Report and go to step **06
+Safeguards**.
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | Sector field | Prefilled from the project and **read-only**. Not a dropdown. |
+| 2 | Overall Risk Category | Prefilled from the PDD screening, with "Carried over from the PDD safeguards screening" beneath it. |
+| 3 | Screening Document | Prefilled from the PDD; **not** marked required — clearing it must not block NEXT. |
+| 4 | Helper text | Reports the profile's real counts, e.g. "Sector risk profile V3 loaded: 2 risks, 2 management measures, 1 monitoring indicator." Numbers must match what you published. |
+| 5 | Add a risk | Project Activity → Risk are cascading: picking an activity narrows the risk list; picking a risk fills the SES standard chips **read-only**. |
+| 6 | Impact + Probability | Choosing both shows "The impact and probability you chose suggest **Substantial**" (for 4 × 3) as a hint. **Significance must stay empty** — the matrix advises, it never prefills. |
+| 7 | Measures | The measure dropdown offers only measures the profile links to *that* risk, plus **Other (not in the profile)**. |
+| 8 | Measure → Other | A **Your Measure** text box appears with the blue notice about the library curator. |
+| 9 | Indicators | Suggested indicators are labelled "… (suggested)". **Unit is disabled** and comes from the profile. The three criteria bands (Fail / Needs further work / Pass) show read-only beneath. |
+| 10 | Evidence | A file upload *or* an external link, plus date, Produced By, and Who Can See It. |
+| 11 | Submit | Report submits; no console error. |
+
+Then in psql (`podman exec -it db psql -U root -d carbondev`):
+
+```sql
+SELECT "versionLabel", "cycleNumber", "revisionNumber", "isLatest", status,
+       "riskCount", "measureCount", "indicatorCount", "derivedRiskCategory",
+       "riskCategorySource", "profileAvailable"
+  FROM project_ses_record WHERE "projectRefId" = '<refId>';
+```
+
+Expect `V1.0`, `isLatest = t`, `Submitted`, the counts you entered,
+`derivedRiskCategory` equal to the highest significance you rated, and
+`riskCategorySource = Pdd`.
+
+```sql
+SELECT "ownerScope", COALESCE("storageKey",''), COALESCE("externalUrl",'')
+  FROM project_ses_evidence e JOIN project_ses_record r USING ("recordId")
+ WHERE r."projectRefId" = '<refId>';
+```
+
+`storageKey` must be a **bare key** (`documents/…`), never an `http…` URL. A
+URL here means the inbound `toStorageKey()` was skipped and every later
+`getUrl()` will double-wrap it.
+
+### 9.2 The "Other" measure reaches the curator
+
+```sql
+SELECT status, "itemType", "reportType", "submittedText"
+  FROM risk_profile_review_queue_entry WHERE "projectRefId" = '<refId>';
+```
+
+Expect exactly one `Pending` / `Measure` / `MonitoringReport` row carrying your
+free text. **Re-submit the same report and run it again — the count must not
+go up**; the entry is keyed by a `sourceKey` hash so a resubmission of the same
+document version is a no-op.
+
+Then as DNA, open `/riskProfileTemplates` → the Agriculture template → **Review
+Queue** tab. The entry should be listed and addable to a draft.
+
+### 9.3 Certifier reviews it
+
+As **IC Admin**, open the Verification Report for that project and go to step
+**09 Safeguards**.
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | Every developer field | Disabled, showing exactly what the PD entered — including the risk statement, the measures and the indicator's value for the period. |
+| 2 | Criteria bands | Visible beside each indicator, read-only. |
+| 3 | Rating control | Pass / Needs further work / Fail per indicator, enabled. |
+| 4 | Remarks (Optional) | One textarea at the foot of the step. |
+| 5 | Submit | Report submits. |
+
+```sql
+SELECT a.scope, a.rating, a.comment, a."sourceDocumentVersion"
+  FROM project_ses_assessment a JOIN project_ses_record r USING ("recordId")
+ WHERE r."projectRefId" = '<refId>' ORDER BY a.scope;
+```
+
+Expect one `Indicator`-scope row per indicator you rated, plus one
+`Record`-scope row with `rating` null carrying the Remarks text.
+
+**Re-submit the verification report** (version 2) and re-run the query: the
+version-1 rows must still be there alongside the new ones. That is the whole
+reason the rating is a row keyed by the verification document's version rather
+than a column on the indicator.
+
+### 9.4 Version ladder
+
+Walk it in order and check the label at each step:
+
+| Step | Action | Expected register state |
+|---|---|---|
+| 1 | PD submits the monitoring report | `V1.0`, `isLatest = t`, `Submitted` |
+| 2 | IC **rejects** it | `V1.0` → `Returned`, still `isLatest` |
+| 3 | PD corrects and resubmits | `V1.1` with `supersedesRecordId` → V1.0; V1.0 now `Superseded` / `isLatest = f`; **exactly one** `isLatest` row for cycle 1 |
+| 4 | IC **approves** | `V1.1` → `Accepted`; the label does **not** move |
+| 5 | Verification completed, PD files the next monitoring report | `V2.0`, `supersedesRecordId` null, cycle 2 |
+
+The step title shows the label it is working in — `Safeguards · V1.1` — so a
+developer correcting a returned report can see which revision they are on.
+
+### 9.5 Fallbacks and legacy projects
+
+| # | Case | Expected |
+|---|---|---|
+| 1 | Sector with **no published profile** (e.g. a Waste project) | "No risk profile to load for this sector" banner; every picker is free text; all rows written `Custom`; submit is **not** blocked. |
+| 2 | PDD **predates the safeguards section** (no screening) | Overall Risk Category is **editable**; the record stores `riskCategorySource = Developer`, not `Pdd`. |
+| 3 | **Zero risks** | NEXT raises "No safeguards risks recorded for this period — continue?". Proceeding still writes a record, with `riskCount = 0`. "Collected and empty" has to stay distinguishable from "not collected". |
+| 4 | **Legacy verification — do not skip this one** | Take a project whose monitoring report was submitted before this feature (or delete its `project_ses_record` row), and as IC walk the whole verification report **through to submit**. Step 09 must show "No safeguards data was recorded for this monitoring report" and must let you past. Neither stepper lets a user jump steps, so a step demanding data here would make the report unsubmittable. |
+| 5 | Legacy **VIEW** mode | Open an old monitoring report read-only. Same notice, no crash. |
+| 6 | Project already on **monitoring cycle 3** | Its first safeguards record is `V3.0`, not `V1.0`, and cycles 1–2 are simply absent. The register must read from the rows present, not from `1..max`. |
+
+---
+
+## 10. Cross-role permission spot-checks (CASL)
 
 Log in as each role in turn and visit the URL. Pass criteria in the table.
 
@@ -260,7 +381,7 @@ Spot-check 3-4 rows per session.
 
 ---
 
-## 10. UI regression sentinels
+## 11. UI regression sentinels
 
 These are the bugs we've already fixed; record any regression.
 
@@ -271,7 +392,7 @@ These are the bugs we've already fixed; record any regression.
 
 ---
 
-## 11. Known UX gaps (don't flag as failures)
+## 12. Known UX gaps (don't flag as failures)
 
 These are documented gaps in the registry today; record their state for the audit trail without raising new bugs:
 
@@ -287,7 +408,7 @@ These are documented gaps in the registry today; record their state for the audi
 
 ---
 
-## 12. Sign-off
+## 13. Sign-off
 
 Section | Pass / Fail / N/A | Notes
 ---|---|---
@@ -299,8 +420,9 @@ Section | Pass / Fail / N/A | Notes
 6 Retirement | |
 7 Corresponding Adjustment | |
 8 AEF reporting | |
-9 CASL spot-checks | |
-10 UI regression sentinels | |
+9 Safeguards risk register | |
+10 CASL spot-checks | |
+11 UI regression sentinels | |
 
 **Tester**: ____________  **Date**: ____________  **Build SHA**: `git rev-parse HEAD`
 

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DocumentManagementService } from "./document-management.service";
+import { ProjectSafeguardsModule } from "../project-safeguards/project-safeguards.module";
 import { UtilModule } from "../util/util.module";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { DocumentEntity } from "../entities/document.entity";
@@ -36,6 +37,9 @@ import { CadTrustSyncModule } from "../cadtrust-sync/cadtrust-sync.module";
     // Provides CadTrustSyncEnqueueService. No cycle: the sync module reads
     // projects and documents through repositories, never through this service.
     CadTrustSyncModule,
+    // Provides the safeguards register projection, written inside addDocument's transaction.
+    // No cycle: the register takes the caller's EntityManager and never reaches back here.
+    ProjectSafeguardsModule,
   ],
   providers: [DocumentManagementService],
   exports: [DocumentManagementService],

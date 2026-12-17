@@ -12,6 +12,13 @@ import { InternalQualityControlStep } from "./InternalQualityControlStep";
 import { VerificationOpinionStep } from "./VerificationOpinionStep";
 import { CertificationStep } from "./CertificationStatementStep";
 import { AppendixStep } from "./AppendixStep";
+import SafeguardsStep from "./SafeguardsStep";
+import { SafeguardsProfile } from "./Safeguards/interface";
+import {
+  mapDocumentToFields,
+  mapRegisterToFields,
+  toSectorLabel,
+} from "./Safeguards/helper";
 import { useForm } from "antd/lib/form/Form";
 import { useConnection } from "../../Context/ConnectionContext/connectionContext";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -77,7 +84,17 @@ const StepperComponent = (props: VerificationStepProps) => {
   const [internalQualityControlForm] = useForm();
   const [verificationOpinionForm] = useForm();
   const [certificationStatementForm] = useForm();
+  const [safeguardsForm] = useForm();
   const [appendixForm] = useForm();
+
+  // The register the monitoring report submitted, loaded so the certifier reviews the real rows
+  // - the ratings attach to indicator ids, not to positions in an array.
+  const [safeguardsProfile, setSafeguardsProfile] = useState<SafeguardsProfile | undefined>();
+  const [safeguardsVersionLabel, setSafeguardsVersionLabel] = useState<string | undefined>();
+  // True when that monitoring report carried no register. The step then renders a notice and
+  // leaves NEXT open: the stepper has no clickable steps, so a step the certifier cannot satisfy
+  // is a verification report they can never submit at all.
+  const [safeguardsNotApplicable, setSafeguardsNotApplicable] = useState<boolean>(false);
 
   const [maxNetGHGReduction, setMaxNetGHGReduction] = useState<number>();
 
@@ -103,6 +120,121 @@ const StepperComponent = (props: VerificationStepProps) => {
 
   const navigateToDetailsPage = () => {
     navigate(ROUTES.PROGRAMME_DETAILS_BY_ID(String(id)));
+  };
+
+  // Loads the register the monitoring report under verification submitted, plus the template
+  // version it was pinned to, so the criteria bands beside each indicator are the ones the value
+  // was actually reported against.
+  //
+  // An absent record is not an error: it is every monitoring report filed before this feature,
+  // and any already awaiting verification on the day it ships. Those put the step into its
+  // notApplicable state rather than leaving the certifier stranded on a step they cannot pass.
+  // Only the legacy path needs this. A monitoring report with no register still belongs to a
+  // project with a sector, and the step shows that over an empty register rather than
+  // vanishing - so the certifier reads "nothing was recorded" instead of "nothing exists".
+  const fetchProjectSector = async (): Promise<string | undefined> => {
+    try {
+      const response = await post(API_PATHS.PROGRAMME_BY_ID, { programmeId: id });
+      return toSectorLabel(response?.data?.sector);
+    } catch (error) {
+      console.log("Error fetching project sector for safeguards", error);
+      return undefined;
+    }
+  };
+
+  const markSafeguardsNotApplicable = async (knownSector?: string) => {
+    setSafeguardsNotApplicable(true);
+    const sector = knownSector ?? (await fetchProjectSector());
+    if (sector) safeguardsForm.setFieldsValue({ sector });
+  };
+
+  // Shared by both resolution paths below: paints the register once fetched, or falls back to
+  // the notApplicable state if the fetch found nothing or failed.
+  const applySafeguardsRecord = async (record: any, knownSector?: string) => {
+    if (!record) {
+      await markSafeguardsNotApplicable(knownSector);
+      return;
+    }
+
+    safeguardsForm.setFieldsValue(mapRegisterToFields(record));
+    setSafeguardsVersionLabel(record?.versionLabel);
+
+    if (record?.sector) {
+      try {
+        const profileResponse = await get(API_PATHS.RPT_ACTIVE_PROFILE(record.sector));
+        if (profileResponse?.data) setSafeguardsProfile(profileResponse.data);
+      } catch (error) {
+        // The register renders from its own snapshots regardless - the profile only supplies
+        // the picker labels, which are disabled here anyway.
+        console.log("Error fetching risk profile for verification", error);
+      }
+    }
+  };
+
+  // Resolves by the monitoring document's refId - correct only while that id is fresh, which
+  // it is at CREATE time (just navigated to with it) but not on a later reopen.
+  const loadSafeguardsRegister = async (monitoringRefId: any, knownSector?: string) => {
+    if (!monitoringRefId) {
+      await markSafeguardsNotApplicable(knownSector);
+      return;
+    }
+
+    try {
+      const response = await get(API_PATHS.PROJECT_SES_RECORD(monitoringRefId));
+      await applySafeguardsRecord(response?.data, knownSector);
+    } catch (error) {
+      console.log("Error fetching safeguards register", error);
+      await markSafeguardsNotApplicable(knownSector);
+    }
+  };
+
+  // Resolves by the activity itself - the register an activity's current monitoring cycle
+  // carries, found without naming a document. Used when the certifier opens the register for
+  // the first time and the verification document does not yet hold one: navigation state -
+  // which monitoring document to ask for - does not survive a refresh or a direct link, but
+  // the verification document fetched in getViewData carries its own activityId.
+  const loadSafeguardsRegisterByActivity = async (activityId: any, knownSector?: string) => {
+    if (!activityId) {
+      await markSafeguardsNotApplicable(knownSector);
+      return;
+    }
+
+    try {
+      const response = await get(API_PATHS.PROJECT_SES_BY_ACTIVITY(activityId));
+      await applySafeguardsRecord(response?.data, knownSector);
+    } catch (error) {
+      console.log("Error fetching safeguards register by activity", error);
+      await markSafeguardsNotApplicable(knownSector);
+    }
+  };
+
+  // Reopening a submitted verification report: the register it reviewed is stored in the
+  // report's own content, so it reads back from there like every other step of this form -
+  // no request, and no join back to the register tables.
+  //
+  // Falls back to the activity lookup for a report filed before the register was stored
+  // inline, which would otherwise read as having had no safeguards at all.
+  const loadSafeguardsFromDocument = async (document: any) => {
+    const saved = mapDocumentToFields(document?.data?.safeguards);
+
+    if (!saved) {
+      await loadSafeguardsRegisterByActivity(document?.activityId);
+      return;
+    }
+
+    safeguardsForm.setFieldsValue(saved);
+    setSafeguardsNotApplicable(false);
+
+    if (saved.sector) {
+      try {
+        const profileResponse = await get(API_PATHS.RPT_ACTIVE_PROFILE(saved.sector));
+        if (profileResponse?.data) setSafeguardsProfile(profileResponse.data);
+      } catch (error) {
+        // The register renders from its own snapshots; the profile only labels the pickers,
+        // which are disabled here in any case.
+        console.log("Error fetching risk profile for verification", error);
+      }
+    }
   };
 
   const fetchAndSetData = async (programId: any) => {
@@ -166,6 +298,11 @@ const StepperComponent = (props: VerificationStepProps) => {
     } catch (error) {
       console.log("Error fetching monitoring data", error);
     }
+
+    await loadSafeguardsRegister(
+      state?.documents?.MONITORING?.refId,
+      toSectorLabel(programmeData?.sector)
+    );
 
     const creditingPeriodStartDate = moment.unix(
       monitoringData?.projectActivityDetails?.pa_projectCreditingPeriod
@@ -478,6 +615,10 @@ const StepperComponent = (props: VerificationStepProps) => {
             );
             certificationStatementForm.setFieldsValue(certificationStatement);
 
+            // The register this verification reviewed, with the verdicts recorded against it,
+            // read back out of this document like every other step above.
+            await loadSafeguardsFromDocument(data);
+
             const appendix = appendixMapDataToFields(data.data.appendix);
             appendixForm.setFieldsValue(appendix);
           }
@@ -709,6 +850,30 @@ const StepperComponent = (props: VerificationStepProps) => {
       title: (
         <div className="stepper-title-container">
           <div className="step-count">09</div>
+          <div className="title">{t("verificationReport:titleSafeguards")}</div>
+        </div>
+      ),
+      description: (
+        <SafeguardsStep
+          translator={translator}
+          t={t}
+          current={current}
+          form={safeguardsForm}
+          formMode={state?.mode}
+          next={next}
+          prev={prev}
+          disableFields={disableFields}
+          handleValuesUpdate={handleValuesUpdate}
+          profile={safeguardsProfile}
+          versionLabel={safeguardsVersionLabel}
+          notApplicable={safeguardsNotApplicable}
+        />
+      ),
+    },
+    {
+      title: (
+        <div className="stepper-title-container">
+          <div className="step-count">10</div>
           <div className="title">{t("verificationReport:title11")}</div>
         </div>
       ),

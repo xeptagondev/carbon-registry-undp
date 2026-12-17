@@ -14,11 +14,15 @@ export enum RiskProfileItemStatus {
   ARCHIVED = "Archived",
 }
 
+// The values are what the API sends back, not screaming case: the backend enum of the same
+// name is Title Case, and these are compared directly against itemType and linkedToType on a
+// queue entry. They were mirrored in the wrong case, so every comparison was false and the
+// review dialog fell through to its measure default for all four kinds.
 export enum RiskProfileItemType {
-  ACTIVITY = "ACTIVITY",
-  RISK = "RISK",
-  MEASURE = "MEASURE",
-  INDICATOR = "INDICATOR",
+  ACTIVITY = "Activity",
+  RISK = "Risk",
+  MEASURE = "Measure",
+  INDICATOR = "Indicator",
 }
 
 export enum RiskProfileReviewStatus {

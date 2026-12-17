@@ -11,7 +11,9 @@ import { DocumentTypeEnum } from "../enum/document.type.enum";
         d."type" AS "documentType",
         d."status" AS "state",
         d."createdTime" AS "createdDate",
-        d."updatedTime" AS "updatedDate"
+        d."updatedTime" AS "updatedDate",
+        d."activityId",
+        d."programmeId"
       FROM "document_entity" d
     `,
 })
@@ -36,4 +38,13 @@ export class DocumentsViewEntity {
 
   @ViewColumn()
   updatedDate: number;
+
+  // Added so a client reopening a report can resolve what else belongs to its activity - the
+  // safeguards step needs this to find the monitoring report it reviews without depending on
+  // navigation state, which a page refresh or a direct link loses.
+  @ViewColumn()
+  activityId: number;
+
+  @ViewColumn()
+  programmeId: string;
 }

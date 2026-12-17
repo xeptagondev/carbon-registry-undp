@@ -70,16 +70,8 @@ export const projectScopeList = (t: any) => {
 // existed carry no screening at all, and a read-only empty field would leave the validator no
 // way to record one. So the step falls back to editable when this returns false.
 //
-// Takes the safeguardsScreening object, from the PDD on create and from the saved report
-// afterwards.
-export const hasSafeguardsScreening = (safeguardsScreening: any): boolean => {
-  if (!safeguardsScreening) return false;
-
-  const summary = safeguardsScreening?.screeningSummary;
-  const document = safeguardsScreening?.screeningDocument;
-
-  return (
-    (typeof summary === 'string' && summary.trim() !== '') ||
-    (Array.isArray(document) && document.length > 0)
-  );
-};
+// Moved to Utils/safeguardsScreening when the Monitoring Report's register began
+// asking the same question of the same object, and re-exported here so this report's imports
+// keep working. One definition on purpose: two that drifted would make a project's category
+// read-only on one step and editable on the next.
+export { hasSafeguardsScreening } from '../../Utils/safeguardsScreening';

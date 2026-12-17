@@ -21,6 +21,7 @@ import {
   RiskProfileSourceReportType,
 } from "../enum/risk.profile.enum";
 import { RiskIndicatorType, RiskIndicatorUnit } from "../enum/risk.indicator.enum";
+import { SesStandard } from "../enum/ses.standard.enum";
 import { RiskProfileIndicatorCriteriaDto } from "./risk.profile.item.write.dto";
 import { QueryDto } from "./query.dto";
 
@@ -75,6 +76,14 @@ export class RiskProfileReviewQueueEnqueueDto {
   @IsString({ each: true })
   @ArrayMaxSize(20)
   submittedMeansOfVerification?: string[];
+
+  // Only arrives when itemType is RISK: the standards the developer chose for their own risk.
+  @ApiPropertyOptional({ enum: SesStandard, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsEnum(SesStandard, { each: true })
+  @ArrayMaxSize(20)
+  submittedSesStandards?: string[];
 
   @ApiProperty()
   @IsNotEmpty()
@@ -157,11 +166,37 @@ export class RiskProfileReviewAddDto {
   @MaxLength(2000)
   description: string;
 
+  // Required when adding an activity: the short label every list and picker shows. Only an
+  // activity carries one - the measure and indicator DTOs deliberately do not - so it is
+  // optional here and required by the service for that one item type.
+  @ApiPropertyOptional({ example: "Project preparation" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  name?: string;
+
   // Required when adding a risk: its owning activity.
   @ApiPropertyOptional({ example: "A1" })
   @IsOptional()
   @IsString()
   activityCode?: string;
+
+  // A risk's suggested measures and indicators, exactly as the ordinary add form offers
+  // them. The queue entry never carries these - a developer's "Other" is one sentence - so
+  // they are the reviewer's to pick while the entry is being added to the draft.
+  @ApiPropertyOptional({ example: ["M01", "M04"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  measureCodes?: string[];
+
+  @ApiPropertyOptional({ example: ["SES1", "SES3"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  indicatorCodes?: string[];
 
   @ApiPropertyOptional({ enum: Object, isArray: true })
   @IsOptional()
