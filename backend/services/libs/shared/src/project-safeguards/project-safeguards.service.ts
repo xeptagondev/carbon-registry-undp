@@ -35,6 +35,7 @@ import {
 } from "../enum/risk.profile.enum";
 
 import {
+  finalSignificance,
   highestSignificance,
   suggestSignificance,
 } from "../constants/risk.significance.matrix";
@@ -651,6 +652,8 @@ export class ProjectSafeguardsService {
     // scoped assessment rather than columns on the risk row, so a re-submitted verification
     // report keeps the earlier version's verdict instead of overwriting it. by and at come
     // from base - the authenticated certifier and this submission - never from the payload.
+    let riskVerdictsWritten = 0;
+
     for (const entry of riskReviews) {
       if (!entry?.riskId || !ownRiskIds.has(entry.riskId)) continue;
       if (!entry?.significance && !entry?.comment) continue;
@@ -686,13 +689,61 @@ export class ProjectSafeguardsService {
         }
       );
 
+      riskVerdictsWritten += 1;
       written += 1;
+    }
+
+    // The project's overall category, recomputed off the FINAL per-risk ratings now that the
+    // certifier has had their say. Highest wins, as at submit - what changes here is which
+    // rating each risk contributes: the certifier's where they gave one, the developer's where
+    // they did not. Without this the register would keep charting the developer's self-
+    // assessment as the project's category even after a certifier revised it, which is the
+    // one number the whole page exists to be trusted on.
+    //
+    // Only when a risk verdict was actually filed: an indicator rating or a remark says
+    // nothing about any risk's significance, and recomputing on those would be a write that
+    // cannot change anything.
+    if (riskVerdictsWritten) {
+      await this.rollUpFinalCategory(em, record.recordId, now, actor);
     }
 
     return written;
   }
 
   // ---------------------------------------------------------------- helpers
+
+  // Re-rolls one record's derived category from the rows as they now stand.
+  //
+  // Reads the risks back rather than working from the payload: a verification report rates
+  // only the risks the certifier chose to revise, so the category depends just as much on the
+  // ones it said nothing about. Active risks only, as at submit - a risk closed during the
+  // period did not shape the project's category at the end of it.
+  private async rollUpFinalCategory(
+    em: EntityManager,
+    recordId: string,
+    now: number,
+    actor?: string
+  ): Promise<void> {
+    const risks = await em.find(ProjectSesRisk, {
+      where: { recordId, state: SesRiskState.ACTIVE },
+    });
+
+    const derived = highestSignificance(risks.map((risk) => finalSignificance(risk)));
+
+    await em.update(
+      ProjectSesRecord,
+      { recordId },
+      {
+        // Null, not undefined, when nothing is rated: TypeORM drops an undefined field from
+        // the UPDATE, which would leave a stale category standing.
+        derivedRiskCategory: derived
+          ? (derived as unknown as OverallRiskCategory)
+          : null,
+        updatedTime: now,
+        updatedBy: actor,
+      }
+    );
+  }
 
   // Allocates the next revision within a cycle, holding a row lock on the cycle's existing
   // records for the rest of the transaction.

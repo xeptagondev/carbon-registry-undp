@@ -16,6 +16,7 @@ import { ProjectSesMeasure } from "../entities/project.ses.measure.entity";
 import { ProjectSesIndicator } from "../entities/project.ses.indicator.entity";
 import { ProjectSesEvidence } from "../entities/project.ses.evidence.entity";
 import { ProjectSesAssessment } from "../entities/project.ses.assessment.entity";
+import { ProjectEntity } from "../entities/projects.entity";
 import {
   RiskProfileItemStatus,
   RiskProfileVersionStatus,
@@ -92,6 +93,9 @@ const PRIMARY_KEY = new Map<any, string>([
   [ProjectSesIndicator, "indicatorId"],
   [ProjectSesEvidence, "evidenceId"],
   [ProjectSesAssessment, "assessmentId"],
+  // Not a safeguards table: the register's reads scope a certifier by the project's
+  // independentCertifiers assignment, so the project row has to exist in the store.
+  [ProjectEntity, "refId"],
 ]);
 const pkOf = (entity: any): string => PRIMARY_KEY.get(entity) ?? "id";
 
@@ -134,6 +138,7 @@ const ALL_ENTITIES = [
   ProjectSesIndicator,
   ProjectSesEvidence,
   ProjectSesAssessment,
+  ProjectEntity,
 ];
 
 function matches(row: any, where: any): boolean {
@@ -418,6 +423,13 @@ function resetLedger(): FakeLedger {
 export const helperService: any = {
   formatReqMessagesString: (key: string, args: any[]) =>
     `${key}${args?.length ? `:${args.join(",")}` : ""}`,
+  // The three query-builder helpers the list feeds call. Faithful to the real ones in shape
+  // rather than in SQL: a spec here asserts which fragments a service asked for, never that
+  // Postgres would accept them.
+  parseMongoQueryToSQLWithTable: (table: string, condition: string) =>
+    condition ? `${table}:${condition}` : "",
+  generateWhereSQL: (_query: any, condition: string) => condition ?? "",
+  generateSortCol: (col: string) => `"${col}"`,
 };
 
 

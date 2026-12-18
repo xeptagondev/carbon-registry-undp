@@ -7,8 +7,12 @@ import { ProjectSesRisk } from "../entities/project.ses.risk.entity";
 import { ProjectSesMeasure } from "../entities/project.ses.measure.entity";
 import { ProjectSesIndicator } from "../entities/project.ses.indicator.entity";
 import { ProjectSesEvidence } from "../entities/project.ses.evidence.entity";
+import { ProjectEntity } from "../entities/projects.entity";
+import { ProjectSesRegisterSummaryViewEntity } from "../view-entities/project.ses.register.summary.view.entity";
 
 import { DataResponseDto } from "../dto/data.response.dto";
+import { DataListResponseDto } from "../dto/data.list.response";
+import { ProjectSesRegisterQueryDto } from "../dto/project.ses.register.query.dto";
 import { HelperService } from "../util/helpers.service";
 import { SesRecordStatus } from "../enum/project.ses.enum";
 import { DocumentStatus } from "../enum/document.status";
@@ -26,11 +30,31 @@ const SORTABLE = [
   "createdTime",
 ];
 
+// Columns the Risk Register list page may sort by, whitelisted on the same grounds as SORTABLE
+// above: the key reaches ORDER BY, so it is checked before it gets there.
+const REGISTER_SORTABLE = [
+  "projectName",
+  "projectRefId",
+  "sector",
+  "versionLabel",
+  "cycleNumber",
+  "derivedRiskCategory",
+  "riskCount",
+  "measureCount",
+  "indicatorCount",
+  "status",
+  "submittedTime",
+];
+
+const REGISTER_VIEW = "project_ses_register_summary_view_entity";
+
 @Injectable()
 export class ProjectSafeguardsQueryService {
   constructor(
     @InjectRepository(ProjectSesRecord)
     private recordRepo: Repository<ProjectSesRecord>,
+    @InjectRepository(ProjectSesRegisterSummaryViewEntity)
+    private registerRepo: Repository<ProjectSesRegisterSummaryViewEntity>,
     private readonly helperService: HelperService
   ) {}
 
@@ -128,6 +152,42 @@ export class ProjectSafeguardsQueryService {
     return new DataResponseDto(HttpStatus.OK, record);
   }
 
+  // Who may read a safeguards register AT ALL, as opposed to which registers they then see.
+  //
+  // PoliciesGuardEx is passed onlyInject on every route here, for the reason the controller
+  // sets out: the PD's Read rule is conditioned on companyId, and the guard would test that
+  // condition against a bare subject built from a request that carries no company - failing
+  // closed on exactly the developer the rule is for. onlyInject turns the guard into an
+  // injector, and an injector refuses nobody: a role with NO Read(ProjectSesRecord) rule
+  // produces no abilityCondition, which the feed reads as "no filter" rather than "no access"
+  // and hands back every project in the country.
+  //
+  // So the grant has to be re-stated here, and this is the list casl-ability.factory.ts
+  // actually gives it to. Ministry, ClimateFund, ExecutiveCommittee and API are absent on
+  // purpose - Ministry most pointedly, whose block says in as many words that the DNA-only
+  // feature set is deliberately not mirrored to it.
+  //
+  // Keep in step with the three can(Action.Read, ProjectSesRecord) grants in that factory. A
+  // fourth grant added there without a line here is a role that can be read-granted and still
+  // refused; a line here without a grant there is this check standing alone, which is the
+  // situation it exists to end.
+  private static readonly READERS = [
+    CompanyRole.DESIGNATED_NATIONAL_AUTHORITY,
+    CompanyRole.PROJECT_DEVELOPER,
+    CompanyRole.INDEPENDENT_CERTIFIER,
+  ];
+
+  // No user means an internal caller - the write path and the specs hand the plain lookups an
+  // EntityManager and no actor. Every HTTP route arrives with one, behind JwtAuthGuard.
+  private assertCanRead(user?: Record<string, any>): void {
+    if (!user) return;
+    if (ProjectSafeguardsQueryService.READERS.includes(user.companyRole)) return;
+
+    throw new ForbiddenException(
+      this.helperService.formatReqMessagesString("user.userUnAUth", [])
+    );
+  }
+
   // A developer reads its own company's registers and no one else's; a certifier and the DNA read
   // any, because reviewing another company's report is their whole function.
   //
@@ -140,6 +200,10 @@ export class ProjectSafeguardsQueryService {
     record: Record<string, any> | null,
     user?: Record<string, any>
   ): void {
+    // Before the null-record shortcut: whether a role may read registers is not a question
+    // about this particular record, and answering 200-with-null to a role that may not read
+    // one at all would make "no register here" indistinguishable from "none you can see".
+    this.assertCanRead(user);
     if (!record || !user) return;
     if (user.companyRole !== CompanyRole.PROJECT_DEVELOPER) return;
 
@@ -207,6 +271,211 @@ export class ProjectSafeguardsQueryService {
           })),
       })),
     };
+  }
+
+  // ---------------------------------------------------------------- register feed
+
+  // The Risk Register list page: one row per project, carrying its newest register.
+  //
+  // Paged, sorted and filtered in one statement over the summary view - see that view for why
+  // "newest record per project" is resolved in SQL. Shaped after
+  // RiskProfileReviewQueueService.query, which is the other QueryDto feed in this feature.
+  async queryRegister(
+    query: ProjectSesRegisterQueryDto,
+    abilityCondition: string,
+    user?: Record<string, any>
+  ): Promise<DataListResponseDto> {
+    // First, and not left to the guard: see assertCanRead. Without it this feed answers a
+    // Ministry or API user with the entire portfolio.
+    this.assertCanRead(user);
+
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const size = query.size && query.size > 0 ? query.size : 10;
+    const skip = size * page - size;
+
+    const qb = this.registerRepo.createQueryBuilder(REGISTER_VIEW);
+
+    // The developer's CASL condition (companyId) arrives through here, which is what keeps one
+    // developer out of another's registers without this method knowing about it.
+    const where = this.helperService.generateWhereSQL(
+      query,
+      this.helperService.parseMongoQueryToSQLWithTable(REGISTER_VIEW, abilityCondition),
+      REGISTER_VIEW
+    );
+    if (where) qb.where(where);
+
+    // A certifier's scope is the project's assignment, not a company match: the record carries
+    // the DEVELOPER's companyId, so comparing on it would hide exactly the registers a certifier
+    // exists to review. Conditioned here rather than in CASL for that reason - see the certifier
+    // block in casl-ability.factory.ts.
+    if (user?.companyRole === CompanyRole.INDEPENDENT_CERTIFIER) {
+      qb.andWhere(
+        `CAST(:certifierCompanyId AS bigint) = ANY("${REGISTER_VIEW}"."independentCertifiers")`,
+        { certifierCompanyId: user.companyId }
+      );
+    }
+
+    // COALESCE, because that is what the column shows: the list falls back to the screened
+    // category where no risk was rated, and a filter that matched only the derived value would
+    // hide rows the user can see carrying the category they filtered for.
+    if (query.categories?.length) {
+      qb.andWhere(
+        `COALESCE("${REGISTER_VIEW}"."derivedRiskCategory", "${REGISTER_VIEW}"."overallRiskCategory") IN (:...categories)`,
+        { categories: query.categories }
+      );
+    }
+
+    if (query.sector) {
+      qb.andWhere(`"${REGISTER_VIEW}"."sector" = :sector`, { sector: query.sector });
+    }
+
+    if (query.search?.trim()) {
+      // LIKE wildcards in the search text are escaped: a developer typing "100%" is searching
+      // for that name, not for every project.
+      const term = query.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+      // Name OR reference. The column shows the project's name and falls back to its
+      // reference where the project row is gone, so a search that matched only the name would
+      // come back empty for a row the user can see and is typing the text of.
+      qb.andWhere(
+        `("${REGISTER_VIEW}"."projectName" ILIKE :search OR "${REGISTER_VIEW}"."projectRefId" ILIKE :search)`,
+        { search: `%${term}%` }
+      );
+    }
+
+    if (query?.sort?.key) {
+      if (!REGISTER_SORTABLE.includes(query.sort.key)) {
+        throw new HttpException(
+          this.helperService.formatReqMessagesString("riskProfileTemplate.cannotSortBy", [
+            query.sort.key,
+            "Risk register",
+          ]),
+          HttpStatus.BAD_REQUEST
+        );
+      }
+      qb.orderBy(
+        `"${REGISTER_VIEW}".${this.helperService.generateSortCol(query.sort.key)}`,
+        query.sort.order === "DESC" ? "DESC" : "ASC"
+      );
+    } else {
+      qb.orderBy(`"${REGISTER_VIEW}"."submittedTime"`, "DESC");
+    }
+
+    const resp = await qb.offset(skip).limit(size).getManyAndCount();
+    return new DataListResponseDto(
+      resp.length > 0 ? resp[0] : undefined,
+      resp.length > 1 ? resp[1] : undefined
+    );
+  }
+
+  // Every register the project has filed, newest first - what the Risk Profile's version
+  // dropdown lists.
+  //
+  // ALL of them, including superseded revisions and returned ones. A record is immutable and a
+  // correction writes a new one, so the superseded revision is the only surviving account of
+  // what was first submitted; dropping it from the dropdown would make a rejection invisible.
+  async listVersions(
+    projectRefId: string,
+    user?: Record<string, any>
+  ): Promise<DataListResponseDto> {
+    const records = await this.recordRepo.find({
+      where: { projectRefId },
+      order: { cycleNumber: "DESC", revisionNumber: "DESC" },
+    });
+
+    // Scoped off the first row rather than the project: every record of one project carries the
+    // same developer, and an empty list tells a caller nothing it could not already guess.
+    await this.assertProjectAccess(projectRefId, records[0]?.companyId, user);
+
+    // The project's name travels with the versions rather than in a call of its own: the Risk
+    // Profile can be opened by a direct link, where there is no list row to have carried it.
+    const project = records.length
+      ? await this.recordRepo.manager.findOne(ProjectEntity, {
+          where: { refId: projectRefId },
+        })
+      : null;
+
+    const versions = records.map((record) => ({
+      projectRefId: record.projectRefId,
+      projectName: project?.title,
+      recordId: record.recordId,
+      versionLabel: record.versionLabel,
+      cycleNumber: record.cycleNumber,
+      revisionNumber: record.revisionNumber,
+      isLatest: record.isLatest,
+      status: record.status,
+      sourceReportType: record.sourceReportType,
+      sourceDocumentRefId: record.sourceDocumentRefId,
+      monitoringPeriodNo: record.monitoringPeriodNo,
+      submittedBy: record.submittedBy,
+      submittedTime: record.submittedTime,
+      riskCount: record.riskCount,
+      derivedRiskCategory: record.derivedRiskCategory,
+      overallRiskCategory: record.overallRiskCategory,
+    }));
+
+    return new DataListResponseDto(versions, versions.length);
+  }
+
+  // One named version of a register, expanded. The Risk Profile reads by recordId rather than by
+  // document or cycle because the dropdown offers superseded revisions, which no other read here
+  // can reach: getLatestRecord filters on isLatest and getRecordByDocument returns the newest
+  // record of a document.
+  async getRecordById(
+    recordId: string,
+    user?: Record<string, any>
+  ): Promise<DataResponseDto> {
+    const record = await this.recordRepo.findOne({ where: { recordId } });
+    if (!record) {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("riskProfileTemplate.recordNotFound", [
+          recordId,
+        ]),
+        HttpStatus.NOT_FOUND
+      );
+    }
+
+    await this.assertProjectAccess(record.projectRefId, record.companyId, user);
+    return new DataResponseDto(
+      HttpStatus.OK,
+      await this.expand(record, this.recordRepo.manager)
+    );
+  }
+
+  // The scope the two reads above share: a developer reads its own company's registers, a
+  // certifier those of the projects it is assigned to, the DNA all of them.
+  //
+  // The certifier half is not in assertCompanyScope because the reads that use that one are the
+  // report steppers, where the certifier's reach is already settled by the document endpoints.
+  // Here the caller arrives with a project id out of a portfolio list, so the assignment is the
+  // only thing standing between a certifier and every other certifier's projects.
+  private async assertProjectAccess(
+    projectRefId: string,
+    companyId: number | undefined,
+    user?: Record<string, any>
+  ): Promise<void> {
+    this.assertCanRead(user);
+    if (!user) return;
+
+    if (user.companyRole === CompanyRole.PROJECT_DEVELOPER) {
+      // String-compared for the bigint reason assertCompanyScope sets out.
+      if (companyId === undefined || String(companyId) === String(user.companyId)) return;
+      throw new ForbiddenException(
+        this.helperService.formatReqMessagesString("user.userUnAUth", [])
+      );
+    }
+
+    if (user.companyRole === CompanyRole.INDEPENDENT_CERTIFIER) {
+      const project = await this.recordRepo.manager.findOne(ProjectEntity, {
+        where: { refId: projectRefId },
+      });
+      const assigned = (project?.independentCertifiers ?? []).some(
+        (id) => String(id) === String(user.companyId)
+      );
+      if (assigned) return;
+      throw new ForbiddenException(
+        this.helperService.formatReqMessagesString("user.userUnAUth", [])
+      );
+    }
   }
 
   // ---------------------------------------------------------------- status sync

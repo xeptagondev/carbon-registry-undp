@@ -115,5 +115,37 @@
     "public": "Public",
     "authorized": "Authorized users",
     "restricted": "Restricted"
-  }
+  },
+  "riskRegister": "Risk Register",
+  "riskRegisterDescription": "One row per project, carrying the latest social and environmental safeguards register that project has filed. Open a row to read the full risk profile, at any version it was submitted.",
+  "showRiskRegisterDescription": "Show risk register description",
+  "riskProfile": "Risk Profile",
+  "columnProjectName": "Project Name",
+  "columnSector": "Sector",
+  "columnLatestVersion": "Latest Version",
+  "columnOverallRiskCategory": "Overall Risk Category",
+  "columnNoOfRisks": "No. of Risks",
+  "filterAll": "All",
+  "searchByProjectName": "Search by Project Name",
+  "filterBySector": "Filter by Sector",
+  "viewRiskProfile": "View Risk Profile",
+  "loadFailed": "Could not load the risk register.",
+  "latestSuffix": "(latest)",
+  "statusReturned": "Returned",
+  "noVersions": "No versions",
+  "noRegisterForProject": "This project has not filed a safeguards register yet. A register is created when a Monitoring Report carrying one is submitted.",
+  "submittedWith": "Submitted with {{report}}",
+  "cycleLabel": "Cycle {{cycle}}",
+  "periodLabel": "Monitoring period {{period}}",
+  "reportType": {
+    "monitoring": "Monitoring Report",
+    "verification": "Verification Report"
+  },
+  "screeningDocument": "Screening Document",
+  "submittedBy": "Submitted By",
+  "submittedOn": "Submitted On",
+  "risksBySignificance": "Risks by Significance",
+  "verificationStatus": "Verification",
+  "verified": "Verified",
+  "awaitingVerification": "Suspended before verification"
 }

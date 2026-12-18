@@ -359,6 +359,30 @@ developer correcting a returned report can see which revision they are on.
 | 5 | Legacy **VIEW** mode | Open an old monitoring report read-only. Same notice, no crash. |
 | 6 | Project already on **monitoring cycle 3** | Its first safeguards record is `V3.0`, not `V1.0`, and cycles 1–2 are simply absent. The register must read from the rows present, not from `1..max`. |
 
+### 9.6 Risk Register and Risk Profile pages
+
+`Safeguard (SES) → Risk Register`. One row per project, carrying the newest
+register that project has filed. Do §9.4's version ladder first: the pages are
+only interesting once a project has more than one version.
+
+| # | Action | Expected |
+|---|---|---|
+| 1 | Open the list as **DNA** | One row per project with a register, never two. A project that filed V1.0 then corrected to V1.1 shows `V1.1` — the newest, not the first and not the live revision of cycle 1. A project that has never filed one is absent entirely. |
+| 2 | Overall Risk Category column | The derived category (what the period's risks rolled up to). Where no risk was rated it falls back to the screened category, and where there is neither it reads **Not rated** — never Low. |
+| 3 | Untick **Substantial** and **High** | Rows in those categories disappear. Untick every box: the list shows **everything** again, the same as all four ticked. |
+| 4 | Type part of a project name, then pick a sector | The list narrows **as you type**, after a short pause — Enter and the magnifier only skip the wait. The project's reference matches too, which is what the Project Name column falls back to. Clearing the box with its × restores the list; so does clearing the sector. Sorting by Project Name, Latest Version or No. of Risks re-queries the server, and paging past page 1 keeps the sort. |
+| 5 | Row menu → **View Risk Profile** | Opens the Risk Profile at the newest version, and does **not** also navigate to the project — the menu click must not reach the row. |
+| 5a | Click anywhere else on a row | Opens that project's detail page (`/programmeManagement/view/<projectRefId>`), the same page the Project Details list opens. Project names are left-aligned, header and body, with the sort arrow still at the right edge of the header. |
+| 6 | Version dropdown | Lists **every** version, newest first: `V2.0`, `V1.1 · <date>`, `V1.0`. The live one is marked `(latest)` and a rejected one is marked `Returned`. The superseded `V1.0` is there — it is the only surviving account of what was first submitted. |
+| 7 | Switch to `V1.0` | The whole body repaints: the risks, measures, indicators and evidence **as that version was submitted**, not as the latest one reads. A version with fewer risks must not leave rows from the longer one on screen. |
+| 8 | Read the body | It is the Verification Report's own safeguards step, read-only — same cards, same fields, same wording. Every developer field is disabled and nothing on the page can be saved. |
+| 9 | A version that **was** verified | The certifier's per-risk verdict, the per-indicator ratings and the overall Remarks all show, and the header reads **Verified**. |
+| 9a | Certifier **re-rates a risk** on the verification report | The Overall Risk Category in the header — and the one in the Risk Register column — move to the highest of the **final** ratings: the certifier's where they gave one, the developer's on the risks they passed over. Rating an indicator or writing a remark does **not** move it; only a risk verdict does. |
+| 10 | A version that **never reached verification** | The same fields, all empty, and the header reads **Suspended before verification** — so "nobody has looked yet" never reads as "the certifier found nothing". |
+| 11 | As **PD Admin** | The sidebar shows Risk Register (but not Risk Profile Template). The list holds only your own company's projects. |
+| 12 | As **IC Admin** | The list holds only the projects you are assigned to as certifier — not every developer's. |
+| 13 | Direct link to a project with no register | `/safeguards/riskRegister/<projectRefId>` shows "This project has not filed a safeguards register yet", not a spinner or an error. |
+
 ---
 
 ## 10. Cross-role permission spot-checks (CASL)
@@ -373,6 +397,9 @@ Log in as each role in turn and visit the URL. Pass criteria in the table.
 | **PD Admin** | `/correspondingAdjustments/viewAll` | sidebar item hidden; force-navigation 403 |
 | **PD Admin** | `/reports` | sidebar item hidden; force-navigation 403 |
 | **IC Admin** | `/credits/balance` | sidebar item hidden (only DNA + PD see it) |
+| **PD Admin** | `/safeguards/riskProfileTemplate` (force-navigate) | 403 page — the template library is the registry's own, and only the Risk Register child is shared |
+| **Any non-DNA/PD/IC role** | `/safeguards/riskRegister` (force-navigate) | 403 page; the sidebar entry is absent |
+| **Ministry / API user** | `POST /national/projectSafeguards/register/query` (curl, with a logged-in token) | **403**, not a list. Ministry mirrors the DNA across most of the registry and is deliberately left out of safeguards; the route's guard only injects the CASL condition, so the refusal comes from the service. |
 | **DNA ViewOnly** | `/cooperativeApproaches/viewAll` | List visible; **Add New** absent or disabled; status dropdowns disabled |
 | **DNA ViewOnly** | `/programmeManagement/viewAll` | List visible; row click works; action buttons (Authorise/Issue) absent |
 | **Ministry Admin** | All DNA pages | Visible (mirrors DNA Admin); action buttons present |

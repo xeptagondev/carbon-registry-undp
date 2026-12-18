@@ -69,6 +69,8 @@ const LayoutSider = (props: LayoutSiderProps) => {
     userInfoState?.companyRole === CompanyRole.DESIGNATED_NATIONAL_AUTHORITY;
   const isPd =
     userInfoState?.companyRole === CompanyRole.PROJECT_DEVELOPER;
+  const isIc =
+    userInfoState?.companyRole === CompanyRole.INDEPENDENT_CERTIFIER;
 
   const creditItems: MenuItem[] = [];
   if (isDna) {
@@ -124,10 +126,19 @@ const LayoutSider = (props: LayoutSiderProps) => {
   }
 
   // Safeguards (SES). Read for the whole DNA block including ViewOnly and Manager, as the
-  // backend CASL grant is; authoring is gated inside the pages, not here. Only the Risk
-  // Profile Template child exists in step 1 - the project-side Risk Register arrives with
-  // step 2.
+  // backend CASL grant is; authoring is gated inside the pages, not here.
+  //
+  // The two children have different audiences, which is why this is not one isDna block. The
+  // Risk Register is a portfolio view of what projects submitted: the DNA sees every project, a
+  // developer its own company's, a certifier the projects it is assigned to - the same three
+  // grants casl-ability.factory.ts gives on ProjectSesRecord, and the feed enforces each. The
+  // Risk Profile Template is the registry's own library and stays DNA-only.
   const safeguardItems: MenuItem[] = [];
+  if (isDna || isPd || isIc) {
+    safeguardItems.push(
+      getItem(t("nav:riskRegister"), "safeguards/riskRegister", <Icon.ClipboardData />)
+    );
+  }
   if (isDna) {
     safeguardItems.push(
       getItem(
@@ -172,7 +183,7 @@ const LayoutSider = (props: LayoutSiderProps) => {
     ...(isDna
       ? [getItem(t("nav:aefReports"), "reports", <Icon.ClipboardData />)]
       : []),
-    ...(isDna
+    ...(safeguardItems.length
       ? [
           getItem(
             t("nav:safeguardSes"),

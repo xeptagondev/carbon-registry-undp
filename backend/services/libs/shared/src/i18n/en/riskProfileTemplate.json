@@ -30,6 +30,7 @@
   "indicatorsRequired": "A risk must be linked to at least one suggested indicator.",
   "meansOfVerificationRequired": "An indicator needs at least one means of verification.",
   "tooManyMeansOfVerification": "An indicator can have at most {} means of verification.",
+  "recordNotFound": "Safeguards register version {} not found.",
   "reviewEntryNotFound": "Review queue entry {} not found.",
   "reviewEntryNotPending": "This review queue entry has already been resolved.",
   "reviewRejectReasonRequired": "A reason is required when rejecting a submitted entry; it is shared with the submitter.",

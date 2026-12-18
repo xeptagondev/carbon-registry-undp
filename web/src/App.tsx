@@ -51,6 +51,8 @@ import { CreditBlockListPage } from "./Pages/CreditPages/creditBlockListPage";
 import { CreditHistoryViewPage } from "./Pages/CreditPages/creditHistoryViewPage";
 import Reports from "./Pages/Reports/Reports";
 import CooperativeApproaches from "./Pages/CooperativeApproaches/cooperativeApproaches";
+import RiskRegisterList from "./Pages/SafeguardsRegister/riskRegisterList";
+import RiskProfileView from "./Pages/SafeguardsRegister/riskProfileView";
 import RiskProfileTemplateList from "./Pages/RiskProfileTemplates/riskProfileTemplateList";
 import RiskProfileTemplateEditor from "./Pages/RiskProfileTemplates/riskProfileTemplateEditor";
 import AddCooperativeApproach from "./Pages/CooperativeApproaches/addCooperativeApproach";
@@ -201,8 +203,26 @@ const App = () => {
                     path="/credits/historyView"
                     element={<CreditHistoryViewPage />}
                   />
-                  {/* Safeguards (SES). Step 1 is the registry-admin Risk Profile
-                      Template; the project-side Risk Register joins it in step 2. */}
+                  {/* Safeguards (SES). The registry-admin Risk Profile Template, and the
+                      project-side Risk Register written against it - the latter readable by
+                      the DNA, project developers and independent certifiers alike, each
+                      scoped by the feed. */}
+                  {/* Two parents over the same path prefix, one per sider entry: the layout
+                      takes its highlighted key as a prop, so a single parent would light up
+                      the wrong menu item on half the pages - including the detail routes,
+                      whose own paths match no menu key at all. */}
+                  <Route
+                    path="/safeguards"
+                    element={
+                      <CustomLayout selectedKey="safeguards/riskRegister" />
+                    }
+                  >
+                    <Route path="riskRegister" element={<RiskRegisterList />} />
+                    <Route
+                      path="riskRegister/:projectRefId"
+                      element={<RiskProfileView />}
+                    />
+                  </Route>
                   <Route
                     path="/safeguards"
                     element={

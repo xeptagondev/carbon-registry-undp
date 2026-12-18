@@ -108,3 +108,19 @@ export const highestSignificance = (
 
   return highest;
 };
+
+// The rating that counts for one risk: the certifier's where they gave one, the developer's
+// otherwise.
+//
+// THE VALIDATOR'S VERDICT IS FINAL. The developer rates each risk when they file the register
+// and the certifier may revise that rating on the Verification Report; where the two differ,
+// the certifier's is the one the project is held to. Both are kept on the row - the departure
+// is itself reviewable - so "which one counts" has to be stated in exactly one place rather
+// than decided again by every reader.
+//
+// A risk the certifier passed over keeps the developer's rating, which is not the same as the
+// certifier agreeing with it; it means nobody overrode it.
+export const finalSignificance = (risk: {
+  significance?: RiskSignificance;
+  validatorSignificance?: RiskSignificance;
+}): RiskSignificance | undefined => risk?.validatorSignificance ?? risk?.significance;

@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Request, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Query, Request, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
 import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
@@ -6,6 +6,7 @@ import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
 import { ProjectSesRecord } from "@app/shared/entities/project.ses.record.entity";
 import { ProjectSafeguardsQueryService } from "@app/shared/project-safeguards/project-safeguards-query.service";
+import { ProjectSesRegisterQueryDto } from "@app/shared/dto/project.ses.register.query.dto";
 
 // Reads of the project-side safeguards register. There is no write endpoint here on purpose: a
 // register is only ever written as part of submitting a Monitoring or Verification Report, inside
@@ -42,6 +43,35 @@ export class ProjectSafeguardsController {
     @Request() req
   ) {
     return this.queryService.getRecordForActivity(Number(activityId), req.user);
+  }
+
+  // ------------------------------------------------------------------ Risk Register (step 3)
+
+  // The Risk Register list page: one row per project, carrying its newest register. POST because
+  // it takes a QueryDto - page, sort and filters - like every other list feed here.
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Read, ProjectSesRecord, true))
+  @Post("register/query")
+  queryRegister(@Body() query: ProjectSesRegisterQueryDto, @Request() req) {
+    return this.queryService.queryRegister(query, req.abilityCondition, req.user);
+  }
+
+  // Every register version one project has filed, newest first - the Risk Profile's version
+  // dropdown. Superseded and returned revisions included: see listVersions.
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Read, ProjectSesRecord, true))
+  @Get("versions")
+  listVersions(@Query("projectRefId") projectRefId: string, @Request() req) {
+    return this.queryService.listVersions(projectRefId, req.user);
+  }
+
+  // One named version, expanded. By recordId rather than by document or cycle because the
+  // dropdown offers superseded revisions, which no other read here can reach.
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Read, ProjectSesRecord, true))
+  @Get("recordById")
+  getRecordById(@Query("recordId") recordId: string, @Request() req) {
+    return this.queryService.getRecordById(recordId, req.user);
   }
 
   // The live register for a project: the newest revision of its latest monitoring cycle, or of

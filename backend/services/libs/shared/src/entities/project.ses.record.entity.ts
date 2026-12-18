@@ -152,9 +152,17 @@ export class ProjectSesRecord extends EntitySubject {
   @Column({ type: "bigint", nullable: true })
   screeningDate?: number;
 
-  // Computed at submit from the Active risks' significance, highest wins. Undefined when no
-  // risk was rated - which is not the same as Low, and is stored as null so the register can
-  // say "not rated" rather than imply a category nobody chose.
+  // The project's overall safeguards category for this period: the highest rating among its
+  // Active risks, where each risk contributes the certifier's rating if it has one and the
+  // developer's otherwise. See finalSignificance in constants/risk.significance.matrix.ts -
+  // the validator's verdict is final, and which rating counts is stated there once.
+  //
+  // Written twice: at monitoring submit, off the developer's ratings, and again when a
+  // Verification Report files per-risk verdicts, off the final ones. A risk closed during the
+  // period does not count - it did not shape the project's category at the end of it.
+  //
+  // Undefined when no risk was rated at all - which is not the same as Low, and is stored as
+  // null so the register can say "not rated" rather than imply a category nobody chose.
   @Column({ type: "varchar", nullable: true })
   derivedRiskCategory?: OverallRiskCategory;
 

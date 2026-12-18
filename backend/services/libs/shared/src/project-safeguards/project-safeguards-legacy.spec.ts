@@ -19,6 +19,7 @@ import { ProjectSesAssessment } from "../entities/project.ses.assessment.entity"
 
 import { AssessmentRating, AssessmentScope } from "../enum/project.ses.enum";
 import { RiskSignificance } from "../enum/risk.significance.enum";
+import { OverallRiskCategory } from "../enum/overall.risk.category.enum";
 import { CompanyRole } from "../enum/company.role.enum";
 import { Role } from "../casl/role.enum";
 
@@ -29,6 +30,7 @@ import {
   helperService,
   row,
 } from "../risk-profile-template/risk-profile-fake-db";
+import { registerRepoStub } from "./project-safeguards-fake-db";
 import {
   context,
   icAdmin,
@@ -75,6 +77,10 @@ beforeEach(() => {
   service = new ProjectSafeguardsService(db.repo(ProjectSesRecord), reviewQueue);
   queryService = new ProjectSafeguardsQueryService(
     db.repo(ProjectSesRecord),
+    // The register feed's view. Unused by these specs - the list page's own spec stubs it with
+    // a builder that records what it was asked for, which is the only part of a view the
+    // in-memory harness can say anything about.
+    registerRepoStub(),
     helperService
   );
 });
@@ -650,5 +656,79 @@ describe("getRecordForActivity", () => {
     await expect(
       queryService.getRecordForActivity(301, otherDeveloper)
     ).rejects.toThrow();
+  });
+});
+
+// ----------------------------------------------------------------- the final category
+//
+// The project's overall category for the period is the highest of its Active risks' ratings,
+// and the certifier's rating is the one each risk is held to. The fixture register files two
+// risks: Substantial and Moderate, so it starts out Substantial.
+
+describe("the overall category follows the certifier's verdicts", () => {
+  const recordRow = () => db.rows(ProjectSesRecord)[0];
+  const risks = () => db.rows(ProjectSesRisk);
+
+  it("starts from the developer's ratings at submit", async () => {
+    await submitRegister();
+
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.SUBSTANTIAL);
+  });
+
+  it("rises when the certifier rates a risk higher than the developer did", async () => {
+    await submitRegister();
+    const moderate = risks()[1];
+
+    await verify({
+      riskReviews: [{ riskId: moderate.riskId, significance: RiskSignificance.HIGH }],
+    });
+
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.HIGH);
+  });
+
+  it("falls when the certifier downgrades the risk that set the category", async () => {
+    await submitRegister();
+    const substantial = risks()[0];
+
+    await verify({
+      riskReviews: [{ riskId: substantial.riskId, significance: RiskSignificance.LOW }],
+    });
+
+    // Moderate, from the second risk - which the certifier said nothing about, so it still
+    // contributes the developer's rating. Not Low: the overall category is the highest of the
+    // final ratings, not the last one filed.
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.MODERATE);
+  });
+
+  it("is not disturbed by indicator ratings or a remark alone", async () => {
+    await submitRegister();
+    const indicator = db.rows(ProjectSesIndicator)[0];
+
+    await verify({
+      remarks: "Reviewed.",
+      indicatorRatings: [{ indicatorId: indicator.indicatorId, rating: AssessmentRating.FAIL }],
+    });
+
+    // A failed indicator is a finding against one measure, not a re-rating of the risk. Only a
+    // risk verdict moves the category.
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.SUBSTANTIAL);
+  });
+
+  it("re-rolls on a resubmitted verification report, taking the newest verdict", async () => {
+    await submitRegister();
+    const substantial = risks()[0];
+
+    await verify({
+      riskReviews: [{ riskId: substantial.riskId, significance: RiskSignificance.HIGH }],
+    });
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.HIGH);
+
+    await verify(
+      { riskReviews: [{ riskId: substantial.riskId, significance: RiskSignificance.LOW }] },
+      2
+    );
+
+    // The assessment log keeps both verdicts; the category follows the current one.
+    expect(recordRow().derivedRiskCategory).toBe(OverallRiskCategory.MODERATE);
   });
 });

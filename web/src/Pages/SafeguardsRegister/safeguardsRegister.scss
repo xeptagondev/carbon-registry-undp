@@ -1,0 +1,141 @@
+@use '../../Styles/variables.scss';
+
+// The Risk Register list and the Risk Profile behind it. Shares the page frame of the Risk
+// Profile Template pages (title bar, white content card) so the two Safeguards sections read as
+// one area; the register's own pieces are the filter bar and the profile header.
+.safeguards-register-container {
+  padding: 0 24px;
+
+  .title-bar {
+    margin-bottom: 24px;
+
+    .body-title {
+      font-size: 1.2rem;
+      font-weight: 500;
+      color: variables.$primary-color;
+    }
+
+    .body-sub-title {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: variables.$body-text-color;
+    }
+  }
+
+  .content-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+
+  .muted {
+    color: variables.$body-text-color;
+    opacity: 0.6;
+  }
+
+  .filter-bar {
+    margin-bottom: 16px;
+  }
+
+  // Left-aligned project names, header and body. common.table.scss centres both with
+  // !important (the header) and an inherited text-align (the body), so this has to outrank
+  // them rather than merely come later. The sorter icon is absolutely positioned inside the
+  // header, so it keeps its place at the right edge.
+  .common-table-class .ant-table {
+    .ant-table-thead > tr > th.project-name-column {
+      text-align: left !important;
+
+      .ant-table-column-sorters {
+        padding: 0 22px 0 0;
+      }
+    }
+
+    .ant-table-tbody > tr > td.project-name-column {
+      text-align: left;
+    }
+  }
+
+  // The four category boxes tick in the colour of the pill they filter for, fed per box as
+  // --category-color (see riskRegisterList.tsx). The "All" box is deliberately left on the
+  // theme's own colour: it stands for every category, so borrowing any one of theirs would
+  // say something untrue. The focus and hover rings follow the tick, or a ticked red box
+  // would ring itself blue on hover.
+  .category-checkbox {
+    .ant-checkbox-checked .ant-checkbox-inner {
+      background-color: var(--category-color);
+      border-color: var(--category-color);
+    }
+
+    .ant-checkbox-indeterminate .ant-checkbox-inner::after {
+      background-color: var(--category-color);
+    }
+
+    &:hover .ant-checkbox-inner,
+    .ant-checkbox:hover .ant-checkbox-inner,
+    .ant-checkbox-input:focus + .ant-checkbox-inner {
+      border-color: var(--category-color);
+    }
+
+    .ant-checkbox-checked::after {
+      border-color: var(--category-color);
+    }
+  }
+
+  &.risk-profile-view {
+    .header-card {
+      .project-name {
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: variables.$body-text-color;
+      }
+
+      .project-sub {
+        font-size: 0.8rem;
+        color: variables.$body-text-color;
+        opacity: 0.7;
+        margin-top: 4px;
+      }
+
+      .version-label {
+        margin-right: 8px;
+        font-size: 0.8rem;
+        color: variables.$body-text-color;
+      }
+
+      .meta-grid {
+        margin-top: 24px;
+        border-top: 1px solid rgba(0, 0, 0, 0.06);
+        padding-top: 16px;
+      }
+
+      .meta-item {
+        .meta-label {
+          font-size: 0.75rem;
+          color: variables.$body-text-color;
+          opacity: 0.7;
+          margin-bottom: 4px;
+        }
+
+        .meta-value {
+          font-size: 0.85rem;
+          color: variables.$body-text-color;
+        }
+      }
+
+      // Four tags on one line at any width; they are a summary, not a list to scan.
+      .significance-counts {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+    }
+
+    .no-register {
+      text-align: center;
+      padding: 48px 0;
+      color: variables.$body-text-color;
+      opacity: 0.7;
+    }
+  }
+}
