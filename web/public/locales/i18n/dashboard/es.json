@@ -67,5 +67,21 @@
   "tTTotalCreditsCertifierOverall": "Representación gráfica del número de créditos de programas creados durante el período especificado en cada estado de crédito en el registro de carbono en la actualidad",
   "tTTotalCertifiedCreditsCertifierOverall": "Representación gráfica del número de créditos de programas creados durante el período especificado certificados, no certificados y revocados en el registro de carbono en la actualidad",
   "tTProgrammeLocationsCertifierOverall": "Ubicaciones de los programas creados durante el período especificado y sus estados de programa en el registro de carbono en la actualidad",
-  "tTTrasnferLocationsCertifierOverall": "Ubicaciones de los créditos de solicitudes de transferencia internacional reconocidas durante el período especificado"
+  "tTTrasnferLocationsCertifierOverall": "Ubicaciones de los créditos de solicitudes de transferencia internacional reconocidas durante el período especificado",
+  "sesRiskSummary": "Resumen de riesgos de salvaguardas (SES)",
+  "sesRiskSummaryTooltip": "Cuenta los proyectos según la categoría de riesgo más alta entre sus versiones del registro de riesgos no reemplazadas, y suma los riesgos de todas esas versiones. No se ve afectado por los filtros de fecha y sector.",
+  "sesRiskSummaryBasis": "Basado en todas las versiones del registro de riesgos no reemplazadas",
+  "projectsWithRiskRegister": "Proyectos con registro de riesgos",
+  "ofNProjects": "de {{count}} proyectos",
+  "projectsAtSubstantialOrHigh": "Proyectos con riesgo sustancial o alto",
+  "substantialHighBreakdown": "{{substantial}} Sustancial · {{high}} Alto",
+  "projectsByOverallRiskCategory": "Proyectos por categoría de riesgo global",
+  "risksBySectorAndSignificance": "Riesgos por sector y significancia",
+  "nProjectsWithRiskRegister": "{{count}} proyectos con registro de riesgos",
+  "riskLow": "Bajo",
+  "riskModerate": "Moderado",
+  "riskSubstantial": "Sustancial",
+  "riskHigh": "Alto",
+  "riskNotRated": "Sin calificar",
+  "sesRiskSummaryLoadFailed": "No se pudo cargar el resumen de riesgos."
 }

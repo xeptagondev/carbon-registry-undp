@@ -57,6 +57,7 @@ import { APPLICATION_STAGE } from "../../Definitions/Constants/ApplicationStage"
 import { downloadCSV } from "../../Utils/downloadCSV";
 import { deepCopy } from "../../Utils/deepCopy";
 import { toMoment } from "../../Utils/convertTime";
+import { CATEGORY_TAG_COLOR } from "../../Pages/SafeguardsRegister/helper";
 
 const { Search } = Input;
 
@@ -73,6 +74,11 @@ export const ProgrammeManagementComponent = (props: any) => {
   const { get, delete: del, post } = useConnection();
   const [cadtStatus, setCadtStatus] = useState<
     Record<string, CadTrustSyncStatusSummary>
+  >({});
+  // Safeguards columns for the projects on the current page, keyed by refId. A project with no
+  // register is absent, which the columns show as a dash.
+  const [sesRisk, setSesRisk] = useState<
+    Record<string, { overallRiskCategory: string | null; riskCount: number }>
   >({});
   const [totalProgramme, setTotalProgramme] = useState<number>();
   const [loading, setLoading] = useState<boolean>(false);
@@ -286,6 +292,32 @@ export const ProgrammeManagementComponent = (props: any) => {
       },
     },
     {
+      title: t("projectList:overallRiskCategory"),
+      key: ProgrammeManagementSlColumns.overallRiskCategory,
+      align: "center" as const,
+      width: 170,
+      render: (_: unknown, record: { refId?: string }) => {
+        const risk = record?.refId ? sesRisk[record.refId] : undefined;
+        if (!risk) return <span>-</span>;
+        if (!risk.overallRiskCategory) return <span>{t("projectList:riskNotRated")}</span>;
+        return (
+          <Tag color={CATEGORY_TAG_COLOR[risk.overallRiskCategory]}>
+            {t(`projectList:risk${risk.overallRiskCategory}`)}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: t("projectList:riskCount"),
+      key: ProgrammeManagementSlColumns.riskCount,
+      align: "right" as const,
+      width: 120,
+      render: (_: unknown, record: { refId?: string }) => {
+        const risk = record?.refId ? sesRisk[record.refId] : undefined;
+        return <span>{risk ? risk.riskCount : "-"}</span>;
+      },
+    },
+    {
       title: t("projectList:issued"),
       dataIndex: "creditIssued",
       key: ProgrammeManagementSlColumns.creditIssued,
@@ -388,6 +420,26 @@ export const ProgrammeManagementComponent = (props: any) => {
     }
   };
 
+  // Same per-page pattern as the CAD Trust probe above: one call for the refIds on screen.
+  const fetchSesRisk = async (rows: { refId?: string }[]) => {
+    const refIds = Array.from(
+      new Set((rows ?? []).map((row) => row?.refId).filter(Boolean))
+    );
+    if (refIds.length === 0) {
+      setSesRisk({});
+      return;
+    }
+    try {
+      const response = (await post(API_PATHS.GET_SES_RISK_BY_PROJECT, { refIds })) as {
+        data?: Record<string, { overallRiskCategory: string | null; riskCount: number }>;
+      };
+      setSesRisk(response?.data ?? {});
+    } catch {
+      // The safeguards columns must never break the project list.
+      setSesRisk({});
+    }
+  };
+
   const getAllProgramme = async () => {
     setLoading(true);
 
@@ -442,6 +494,7 @@ export const ProgrammeManagementComponent = (props: any) => {
       );
       setLoading(false);
       void fetchCadtStatuses(rows);
+      void fetchSesRisk(rows);
       setDataQuery({
         filterAnd: filter,
         filterOr: filterOr?.length > 0 ? filterOr : undefined,

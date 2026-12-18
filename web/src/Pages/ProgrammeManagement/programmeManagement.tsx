@@ -16,6 +16,8 @@ const ProgrammeManagement = () => {
     ProgrammeManagementSlColumns.sector,
     ProgrammeManagementSlColumns.sectoralScope,
     ProgrammeManagementSlColumns.projectProposalStage,
+    ProgrammeManagementSlColumns.overallRiskCategory,
+    ProgrammeManagementSlColumns.riskCount,
     ProgrammeManagementSlColumns.authorizationId,
     ProgrammeManagementSlColumns.projectCreatedDate,
     // ProgrammeManagementSlColumns.projectStatus,

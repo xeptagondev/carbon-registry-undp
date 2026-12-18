@@ -14,5 +14,12 @@
   "all": "Tous",
   "searchByName": "Rechercher par nom de programme",
   "environmentalImpactAssessment": "Évaluation de l'Impact Environnemental",
-  "noinvestment": "Aucun financement disponible"
+  "noinvestment": "Aucun financement disponible",
+  "overallRiskCategory": "Catégorie de risque globale",
+  "riskCount": "Nb de risques",
+  "riskLow": "Faible",
+  "riskModerate": "Modéré",
+  "riskSubstantial": "Substantiel",
+  "riskHigh": "Élevé",
+  "riskNotRated": "Non évalué"
 }

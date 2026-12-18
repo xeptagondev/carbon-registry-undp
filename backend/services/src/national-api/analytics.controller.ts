@@ -3,6 +3,7 @@ import { Body, Controller, Get, Post, Request, UseGuards } from "@nestjs/common"
 import { AnalyticsService } from "@app/shared/analytics/analytics.service";
 import { ProjectDataRequestDTO } from "@app/shared/dto/project-data-request.dto";
 import { PoliciesGuard } from "@app/shared/casl/policy.guard";
+import { SesRiskByProjectRequestDto } from "@app/shared/dto/ses.risk.by.project.request.dto";
 
 @Controller("analytics")
 export class AnalyticsController {
@@ -29,6 +30,22 @@ export class AnalyticsController {
   @Get("getProjectSummary")
   async getProjectSummary(@Request() req) {
     return await this.analyticsService.getProjectSummary(req.user);
+  }
+
+  // Aggregate safeguards counts for the dashboard. No role check beyond the guards every
+  // dashboard endpoint has: it names no project, and every role sees the whole portfolio.
+  @UseGuards(JwtAuthGuard, PoliciesGuard)
+  @Get("getSesRiskSummary")
+  async getSesRiskSummary() {
+    return await this.analyticsService.getSesRiskSummary();
+  }
+
+  // The project list's Overall Risk Category and No. of Risks columns, for the refIds of the
+  // page on screen. A category and a count per project; open to every role, like the dashboard.
+  @UseGuards(JwtAuthGuard, PoliciesGuard)
+  @Post("getSesRiskByProject")
+  async getSesRiskByProject(@Body() body: SesRiskByProjectRequestDto) {
+    return await this.analyticsService.getSesRiskByProject(body.refIds);
   }
 
   @UseGuards(JwtAuthGuard, PoliciesGuard)
