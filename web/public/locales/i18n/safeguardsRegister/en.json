@@ -147,5 +147,10 @@
   "risksBySignificance": "Risks by Significance",
   "verificationStatus": "Verification",
   "verified": "Verified",
-  "awaitingVerification": "Suspended before verification"
+  "awaitingVerification": "Suspended before verification",
+  "projectRiskRegistry": "Project Risk Registry",
+  "latestVersion": "Latest Version",
+  "columnVersion": "Version",
+  "columnMeasures": "Measures",
+  "columnIndicators": "Indicators"
 }

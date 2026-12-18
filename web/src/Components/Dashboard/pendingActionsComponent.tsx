@@ -1,11 +1,12 @@
-import { FC } from 'react';
-import { List, Row, Col, Button, Skeleton, Tooltip, Empty } from 'antd';
+import { FC, useEffect, useState } from 'react';
+import { List, Row, Col, Button, Skeleton, Tooltip, Empty, Badge } from 'antd';
 import {
   ShieldPlus,
   ArrowRepeat,
   InfoCircle,
   ChevronDoubleRight,
   ClipboardData,
+  ChevronRight,
 } from 'react-bootstrap-icons';
 import {
   ActivityEntityResponse,
@@ -123,40 +124,6 @@ export const PendingActionsComponent: FC<PendingActionsCardItemProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  if (loading) {
-    return (
-      <div className="statistics-and-pie-card height-pie-rem">
-        <div style={{ marginTop: '50px' }}>
-          <Skeleton active />
-          <Skeleton active />
-        </div>
-      </div>
-    );
-  }
-
-  if (!pendingActionData || pendingActionData.length === 0) {
-    return (
-      <div className="statistics-and-pie-card height-pie-rem">
-        <div className="pending-task-section">
-          <Row justify={'start'} className="title-section">
-            <div className="title">{t('pendingTask')}</div>
-            <div className="info-container">
-              <Tooltip
-                arrowPointAtCenter
-                placement="bottomRight"
-                trigger="hover"
-                title={toolTipText}
-              >
-                <InfoCircle color="#000000" size={17} />
-              </Tooltip>
-            </div>
-          </Row>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('noPendingActions')} />
-        </div>
-      </div>
-    );
-  }
-
   const flattenedData: Array<{
     id: string;
     projectTitle: string;
@@ -164,7 +131,7 @@ export const PendingActionsComponent: FC<PendingActionsCardItemProps> = ({
     nextTask: string;
   }> = [];
 
-  pendingActionData.forEach((project) => {
+  (pendingActionData ?? []).forEach((project) => {
     if (!project.activities || project.activities.length === 0) {
       const { icon, nextTask } = getNextTaskForProjectProposalStage(project.projectProposalStage);
 
@@ -187,78 +154,114 @@ export const PendingActionsComponent: FC<PendingActionsCardItemProps> = ({
     }
   });
 
-  return (
-    <div className="statistics-and-pie-card height-pie-rem">
-      <div className="pending-task-section">
-        <Row justify={'start'} className="title-section">
-          <div className="title">{t('pendingTask')}</div>
-          <div className="info-container">
-            <Tooltip arrowPointAtCenter placement="bottomRight" trigger="hover" title={toolTipText}>
-              <InfoCircle color="#000000" size={17} />
-            </Tooltip>
-          </div>
-        </Row>
+  const taskCount = flattenedData.length;
 
-        <div className="pending-item-list">
-          <List
-            dataSource={flattenedData}
-            locale={{
-              emptyText: (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={flattenedData.length === 0 ? t('noPendingActions') : null}
-                />
-              ),
-            }}
-            renderItem={(item) => (
-              <List.Item
-                key={item.id}
-                style={{
-                  background: '#f9fafb',
-                  marginBottom: 8,
-                  borderRadius: 8,
-                  padding: '12px 16px',
-                }}
-              >
-                <Row
-                  className="pending-action-row"
-                  style={{ width: '100%' }}
-                  gutter={[16, 16]}
-                  align="middle"
-                  wrap={true}
-                >
-                  <Col flex="auto">
-                    <div style={{ fontWeight: 500 }}>{item.projectTitle}</div>
-                  </Col>
+  // Closed while loading and when there is nothing to do; open only when there are tasks. Runs
+  // when a load finishes, so the user's own toggling afterwards is left alone.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!loading) setOpen(taskCount > 0);
+  }, [loading, taskCount]);
 
-                  <Col>
-                    <Row justify={'start'} align="middle" gutter={8} wrap={true}>
-                      <Col>{item.icon}</Col>
-                      <Col>{item.nextTask}</Col>
-                    </Row>
-                  </Col>
-
-                  <Col>
-                    <Button
-                      type="default"
-                      className="pending-action-button"
-                      icon={
-                        <ChevronDoubleRight
-                          className="pending-action-button-icon"
-                          color="rgba(22, 177, 255, 1)"
-                        />
-                      }
-                      onClick={() => {
-                        navigate(ROUTES.PROGRAMME_DETAILS_BY_ID(String(item.id)));
-                      }}
-                    />
-                  </Col>
-                </Row>
-              </List.Item>
-            )}
-          />
+  if (loading) {
+    return (
+      <div className="statistics-and-pie-card pending-tasks-card">
+        <div style={{ marginTop: '50px' }}>
+          <Skeleton active />
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="statistics-and-pie-card pending-tasks-card">
+      <div
+        className="pending-task-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setOpen((value) => !value);
+          }
+        }}
+      >
+        <ChevronRight className={`pending-task-chevron${open ? ' open' : ''}`} size={12} />
+        <div className="title">{t('pendingTask')}</div>
+        {taskCount > 0 && (
+          <Badge count={taskCount} className="pending-count-badge" overflowCount={99} />
+        )}
+        <div
+          className="info-container"
+          // The header toggles the panel; the tooltip icon must not.
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Tooltip arrowPointAtCenter placement="bottomRight" trigger="hover" title={toolTipText}>
+            <InfoCircle color="#000000" size={17} />
+          </Tooltip>
+        </div>
+      </div>
+      {open && (
+        <div className="pending-task-body">
+          {taskCount === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('noPendingActions')} />
+          ) : (
+            <div className="pending-item-list">
+              <List
+                dataSource={flattenedData}
+                renderItem={(item) => (
+                  <List.Item
+                    key={item.id}
+                    style={{
+                      background: '#f9fafb',
+                      marginBottom: 8,
+                      borderRadius: 8,
+                      padding: '12px 16px',
+                    }}
+                  >
+                    <Row
+                      className="pending-action-row"
+                      style={{ width: '100%' }}
+                      gutter={[16, 16]}
+                      align="middle"
+                      wrap={true}
+                    >
+                      <Col flex="auto">
+                        <div style={{ fontWeight: 500 }}>{item.projectTitle}</div>
+                      </Col>
+
+                      <Col>
+                        <Row justify={'start'} align="middle" gutter={8} wrap={true}>
+                          <Col>{item.icon}</Col>
+                          <Col>{item.nextTask}</Col>
+                        </Row>
+                      </Col>
+
+                      <Col>
+                        <Button
+                          type="default"
+                          className="pending-action-button"
+                          icon={
+                            <ChevronDoubleRight
+                              className="pending-action-button-icon"
+                              color="rgba(22, 177, 255, 1)"
+                            />
+                          }
+                          onClick={() => {
+                            navigate(ROUTES.PROGRAMME_DETAILS_BY_ID(String(item.id)));
+                          }}
+                        />
+                      </Col>
+                    </Row>
+                  </List.Item>
+                )}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

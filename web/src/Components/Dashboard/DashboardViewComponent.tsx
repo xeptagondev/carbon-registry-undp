@@ -34,6 +34,7 @@ import { ProjectEntityResponse } from "../../Definitions/InterfacesAndType/dashb
 import { ProjectSectorEnum } from "../../Definitions/Enums/projectSector.enum";
 import { PendingActionsComponent } from "./pendingActionsComponent";
 import { SectorPieChart } from "./SectorPieChart";
+import { SesRiskSummary } from "./SesRiskSummary";
 import { SECTOR_TO_SCOPES_MAP } from "../AddNewProgramme/ProgrammeCreationComponent";
 
 const { RangePicker } = DatePicker;
@@ -1137,6 +1138,23 @@ export const DashboardComponent = (props: any) => {
                   t={t}
                 />
               )}
+            </Col>
+          </Row>
+        </div>
+        {/* Same wrapper chain as the Pending Tasks card above, so the card takes its width,
+            border, radius and hover shadow from the dashboard's own rules. */}
+        <div
+          className="statistics-and-charts-container center"
+          style={{ marginTop: 0 }}
+        >
+          <Row className="statistic-card-row">
+            {/* retirements-by-date-chart-col is what gives the column its 10px left padding,
+                which lines this card up with the Pending Tasks card and the charts below. */}
+            <Col
+              className="statistic-card-col retirements-by-date-chart-col"
+              style={{ width: "100%" }}
+            >
+              <SesRiskSummary t={t} />
             </Col>
           </Row>
         </div>

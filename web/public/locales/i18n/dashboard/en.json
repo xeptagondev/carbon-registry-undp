@@ -194,5 +194,21 @@
   "transferredCreditsTotalTooltip": "Displays the total system liquidity, counting all credit transfers, including repeated user-to-user moves.  ",
   "retiredCreditsTotalTooltip": "Displays the total number of retired credits. ",
   "totalCreditsByDateTooltip": "Displays the credit amounts for different statuses for a specific date.",
-  "noPendingActions": "No Pending Tasks"
+  "noPendingActions": "No Pending Tasks",
+  "sesRiskSummary": "Safeguards (SES) Risk Summary",
+  "sesRiskSummaryTooltip": "Counts projects by the highest risk category among their risk register versions that have not been superseded, and sums the risks of all those versions.",
+  "sesRiskSummaryBasis": "Based on all risk register versions that are not superseded",
+  "projectsWithRiskRegister": "Projects with a Risk Register",
+  "ofNProjects": "of {{count}} projects",
+  "projectsAtSubstantialOrHigh": "Projects at Substantial or High Risk",
+  "substantialHighBreakdown": "{{substantial}} Substantial · {{high}} High",
+  "projectsByOverallRiskCategory": "Projects by Overall Risk Category",
+  "risksBySectorAndSignificance": "Risks by Sector and Significance",
+  "nProjectsWithRiskRegister": "{{count}} projects with a risk register",
+  "riskLow": "Low",
+  "riskModerate": "Moderate",
+  "riskSubstantial": "Substantial",
+  "riskHigh": "High",
+  "riskNotRated": "Not rated",
+  "sesRiskSummaryLoadFailed": "Could not load the risk summary."
 }

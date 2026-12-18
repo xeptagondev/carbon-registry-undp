@@ -5,6 +5,8 @@ export enum ProgrammeManagementSlColumns {
   sector = "sector",
   sectoralScope = "sectoralScope",
   projectProposalStage = "projectProposalStage",
+  overallRiskCategory = "overallRiskCategory",
+  riskCount = "riskCount",
   projectStatus = "projectStatus",
   currentStage = "currentStage",
   creditIssued = "creditIssued",
