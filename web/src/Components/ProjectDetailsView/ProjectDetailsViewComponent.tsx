@@ -117,6 +117,7 @@ import { DocumentStateEnum } from "../../Definitions/Definitions/documentState.e
 import { DocumentEnum } from "../../Definitions/Enums/document.enum";
 import VerificationPhaseForms from "./projectForms/VerificationPhaseForms";
 import VerificationPhaseStatus from "./verificationPhaseStatus/verificationPhaseStatus";
+import ProjectRiskSummary from "./ProjectRiskSummary/projectRiskSummary";
 import {
   defaultTimeout,
   defaultTimeoutForInfApprove,
@@ -1512,6 +1513,13 @@ const ProjectDetailsViewComponent = (props: any) => {
                 </div>
               </Card>
             )}
+          </Col>
+        </Row>
+        <Row>
+          <Col span={24}>
+            {/* The route id, not data.programmeId: getProjectById returns the project
+                details view, which carries the id as refId - programmeId is never set. */}
+            <ProjectRiskSummary projectRefId={id} />
           </Col>
         </Row>
       </div>

@@ -1,0 +1,76 @@
+.project-risk-summary {
+  .muted {
+    color: rgba(58, 53, 65, 0.5);
+  }
+
+  .risk-summary-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .risk-summary-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 500;
+    color: rgba(58, 53, 65, 0.87);
+  }
+
+  .risk-summary-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+
+    .ant-tag {
+      margin-right: 0;
+    }
+  }
+
+  .risk-summary-table {
+    .ant-table-thead > tr > th {
+      background: #fafafa;
+      font-weight: 500;
+    }
+
+    .ant-table-tbody > tr > td {
+      vertical-align: top;
+    }
+
+    // Hovering one risk row must not highlight only part of a version block.
+    .ant-table-tbody > tr:hover > td {
+      background: inherit;
+    }
+  }
+
+  .cell-list {
+    margin: 0;
+    padding-left: 16px;
+
+    li + li {
+      margin-top: 4px;
+    }
+  }
+
+  .version-cell {
+    .version-label {
+      font-weight: 500;
+    }
+
+    .version-tags {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+
+      .ant-tag {
+        margin-right: 0;
+      }
+    }
+  }
+}

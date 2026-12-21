@@ -10,6 +10,7 @@ import {
   Equal,
   FindOptionsWhere,
   In,
+  Not,
   LessThanOrEqual,
   MoreThanOrEqual,
   Repository,
@@ -22,6 +23,15 @@ import { ActivityEntity } from "../entities/activity.entity";
 import { InfSectoralScopeEnum } from "../enum/inf.sectoral.scope.enum";
 import { InfSectorEnum } from "../enum/inf.sector.enum";
 import { Role } from "../casl/role.enum";
+import { ProjectSesRisk } from "../entities/project.ses.risk.entity";
+import { ProjectSesRecord } from "../entities/project.ses.record.entity";
+import { SesRecordStatus } from "../enum/project.ses.enum";
+import {
+  buildSesRiskByProject,
+  buildSesRiskSummary,
+  SesProjectRisk,
+  SesRiskSummary,
+} from "./ses-risk-summary";
 
 @Injectable()
 export class AnalyticsService {
@@ -31,8 +41,69 @@ export class AnalyticsService {
     @InjectRepository(AuditEntity)
     private readonly auditRepository: Repository<AuditEntity>,
     @InjectRepository(ActivityEntity)
-    private readonly activityRepo: Repository<ActivityEntity>
+    private readonly activityRepo: Repository<ActivityEntity>,
+    @InjectRepository(ProjectSesRecord)
+    private readonly sesRecordRepo: Repository<ProjectSesRecord>,
+    @InjectRepository(ProjectSesRisk)
+    private readonly sesRiskRepo: Repository<ProjectSesRisk>
   ) {}
+
+  // The dashboard's Safeguards (SES) Risk Summary, over the whole portfolio and every role: it
+  // is counts only, with no project named. Every register version that is not superseded, then
+  // only those versions' risks - see buildSesRiskSummary for the rules.
+  async getSesRiskSummary(): Promise<SesRiskSummary> {
+    const [totalProjects, registers] = await Promise.all([
+      this.projectRepository.count(),
+      this.sesRecordRepo.find({
+        select: {
+          recordId: true,
+          projectRefId: true,
+          sector: true,
+          derivedRiskCategory: true,
+          overallRiskCategory: true,
+        },
+        where: { status: Not(SesRecordStatus.SUPERSEDED) },
+      }),
+    ]);
+
+    const recordIds = registers.map((register) => register.recordId);
+    const risks = recordIds.length
+      ? await this.sesRiskRepo.find({
+          select: { recordId: true, significance: true, validatorSignificance: true },
+          where: { recordId: In(recordIds) },
+        })
+      : [];
+
+    return buildSesRiskSummary(totalProjects, registers, risks);
+  }
+
+  // The project list's safeguards columns for one page of projects, keyed by refId. Counts and a
+  // category only, like the dashboard summary; see buildSesRiskByProject for the rules.
+  async getSesRiskByProject(refIds: string[]): Promise<Record<string, SesProjectRisk>> {
+    const versions = await this.sesRecordRepo.find({
+      select: {
+        recordId: true,
+        projectRefId: true,
+        derivedRiskCategory: true,
+        overallRiskCategory: true,
+      },
+      where: { projectRefId: In(refIds), status: Not(SesRecordStatus.SUPERSEDED) },
+    });
+    if (!versions.length) return {};
+
+    // The risk rows themselves, not the stored riskCount on the record: the dashboard counts
+    // these rows, so reading the same source is what keeps the two screens agreeing.
+    const risks = await this.sesRiskRepo.find({
+      select: { recordId: true },
+      where: { recordId: In(versions.map((version) => version.recordId)) },
+    });
+    const perRecord = new Map<string, number>();
+    risks.forEach((risk) => perRecord.set(risk.recordId, (perRecord.get(risk.recordId) ?? 0) + 1));
+
+    return buildSesRiskByProject(
+      versions.map((version) => ({ ...version, riskCount: perRecord.get(version.recordId) ?? 0 }))
+    );
+  }
 
   async getProjectsData(filters: ProjectDataRequestDTO, user: User) {
     const where: FindOptionsWhere<ProjectEntity> = {};

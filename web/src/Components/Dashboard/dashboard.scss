@@ -746,3 +746,173 @@
     }
   }
 }
+
+// ---- My Pending Tasks (collapsible)
+.pending-tasks-card {
+  .pending-task-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 1rem 0.5rem;
+    cursor: pointer;
+    user-select: none;
+
+    .pending-task-chevron {
+      flex: 0 0 auto;
+      color: rgba(58, 53, 65, 0.7);
+      transition: transform 0.2s;
+
+      &.open {
+        transform: rotate(90deg);
+      }
+    }
+
+    .title {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 600;
+      font-size: 1.15rem;
+      line-height: 1.2;
+      color: variables.$card-title;
+    }
+
+    .pending-count-badge .ant-badge-count {
+      background-color: #16b1ff;
+      box-shadow: none;
+    }
+
+    .info-container {
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  .pending-task-body {
+    padding: 0 0.5rem 0.5rem;
+  }
+}
+
+// ---- Safeguards (SES) Risk Summary
+// The card itself (width, border, radius, hover shadow) is .statistics-and-pie-card, which
+// the dashboard styles; this is the content inside it.
+.ses-risk-summary {
+  width: 100%;
+  padding: 1.25rem 0.5rem 0.75rem;
+
+  .ses-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 1rem;
+  }
+
+  .ses-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Inter';
+    font-weight: 600;
+    font-size: 1.15rem;
+  }
+
+  .ses-basis {
+    color: rgba(58, 53, 65, 0.6);
+    font-size: 0.85rem;
+  }
+
+  .ses-tile,
+  .ses-chart-card {
+    height: 100%;
+    border: 1px solid rgba(216, 216, 216, 0.7);
+    border-radius: 8px;
+    padding: 1rem 1.5rem;
+  }
+
+  .ses-tile-label {
+    color: rgba(58, 53, 65, 0.7);
+    font-size: 0.9rem;
+  }
+
+  .ses-tile-value {
+    font-size: 2rem;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  .ses-tile-sub {
+    color: rgba(58, 53, 65, 0.6);
+    font-size: 0.85rem;
+  }
+
+  .ses-chart-title {
+    font-weight: 500;
+    font-size: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .ses-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .ses-bar-label {
+    flex: 0 0 110px;
+    font-size: 0.9rem;
+  }
+
+  .ses-bar-track {
+    flex: 1;
+    height: 18px;
+    background-color: #f2f2f2;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .ses-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  .ses-stack {
+    display: flex;
+    height: 100%;
+  }
+
+  .ses-stack-segment {
+    flex-basis: 0;
+    height: 100%;
+    min-width: 2px;
+  }
+
+  .ses-bar-count {
+    flex: 0 0 40px;
+    text-align: right;
+    font-size: 0.9rem;
+  }
+
+  .ses-footnote {
+    margin-top: 0.75rem;
+    color: rgba(58, 53, 65, 0.6);
+    font-size: 0.85rem;
+  }
+
+  .ses-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+  }
+
+  .ses-legend-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+  }
+}

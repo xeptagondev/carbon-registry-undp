@@ -67,5 +67,21 @@
   "tTTotalCreditsCertifierOverall": "Représentation graphique du nombre de crédits des programmes créés pendant la période spécifiée dans chaque état de crédit dans le registre carbone",
   "tTTotalCertifiedCreditsCertifierOverall": "Représentation graphique du nombre de crédits des programmes créés pendant la période spécifiée certifiés, non certifiés et révoqués dans le registre carbone",
   "tTProgrammeLocationsCertifierOverall": "Emplacements des programmes créés pendant la période spécifiée et leur état de programme actuel dans le registre carbone",
-  "tTTrasnferLocationsCertifierOverall": "Emplacements des demandes de transfert international de crédits reconnues pendant la période spécifiée"
+  "tTTrasnferLocationsCertifierOverall": "Emplacements des demandes de transfert international de crédits reconnues pendant la période spécifiée",
+  "sesRiskSummary": "Synthèse des risques de sauvegarde (SES)",
+  "sesRiskSummaryTooltip": "Compte les projets selon la catégorie de risque la plus élevée parmi leurs versions du registre des risques non remplacées, et additionne les risques de toutes ces versions. Non affecté par les filtres de date et de secteur.",
+  "sesRiskSummaryBasis": "Basé sur toutes les versions du registre des risques non remplacées",
+  "projectsWithRiskRegister": "Projets avec un registre des risques",
+  "ofNProjects": "sur {{count}} projets",
+  "projectsAtSubstantialOrHigh": "Projets à risque substantiel ou élevé",
+  "substantialHighBreakdown": "{{substantial}} Substantiel · {{high}} Élevé",
+  "projectsByOverallRiskCategory": "Projets par catégorie de risque globale",
+  "risksBySectorAndSignificance": "Risques par secteur et importance",
+  "nProjectsWithRiskRegister": "{{count}} projets avec un registre des risques",
+  "riskLow": "Faible",
+  "riskModerate": "Modéré",
+  "riskSubstantial": "Substantiel",
+  "riskHigh": "Élevé",
+  "riskNotRated": "Non évalué",
+  "sesRiskSummaryLoadFailed": "Impossible de charger la synthèse des risques."
 }

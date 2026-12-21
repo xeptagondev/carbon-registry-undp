@@ -1,4 +1,11 @@
 .programme-timeline-container {
+  // A long history scrolls inside the card instead of stretching the page. max-height rather
+  // than height, so a short history does not leave the card mostly empty.
+  max-height: 600px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px; // keeps the scrollbar off the step text
+
   .ant-steps-item-title {
     color: rgba(58, 53, 65, 0.8) !important;
     font-size: 0.8rem;
