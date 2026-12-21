@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Col, Form, Row, Select, Skeleton, Tag, Typography, message } from 'antd';
-import { FileTextOutlined, LeftOutlined } from '@ant-design/icons';
+import { Col, Form, Row, Select, Skeleton, Tag, message } from 'antd';
+import { FileTextOutlined } from '@ant-design/icons';
 
 import { useConnection } from '../../Context/ConnectionContext/connectionContext';
 import { RequireSafeguardsAccess } from '../../Components/Common/AccessControl/RequireDnaAccess';
@@ -33,7 +33,6 @@ import './safeguardsRegister.scss';
 // version, who filed it and when, and the spread of risks by significance.
 const RiskProfileView = () => {
   const { projectRefId } = useParams();
-  const navigate = useNavigate();
   const { t } = useTranslation(['common', 'safeguardsRegister']);
   const { get } = useConnection();
   const [form] = Form.useForm();
@@ -142,9 +141,6 @@ const RiskProfileView = () => {
     <RequireSafeguardsAccess>
       <div className="safeguards-register-container risk-profile-view">
         <div className="title-bar">
-          <Typography.Link onClick={() => navigate('/safeguards/riskRegister')}>
-            <LeftOutlined /> {t('safeguardsRegister:riskRegister')}
-          </Typography.Link>
           <div className="body-title">{t('safeguardsRegister:riskProfile')}</div>
         </div>
 

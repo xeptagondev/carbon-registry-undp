@@ -152,5 +152,7 @@
   "latestVersion": "Dernière version",
   "columnVersion": "Version",
   "columnMeasures": "Mesures",
-  "columnIndicators": "Indicateurs"
+  "columnIndicators": "Indicateurs",
+  "atLeastOneMeasure": "Chaque risque doit comporter au moins une mesure de gestion.",
+  "atLeastOneIndicator": "Chaque risque doit comporter au moins un indicateur."
 }

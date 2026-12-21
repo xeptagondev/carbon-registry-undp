@@ -123,8 +123,8 @@ const ItemTab = ({
     }
     setLoading(true);
 
-    // The search spans the text fields, ORed: the description, and an activity's name
-    // as well - an activity is listed by its name, and the other three kinds have none.
+    // The search covers one text field per kind: an activity's name (not its
+    // description), and the description for the other three kinds, which have no name.
     // Not the code: it is the one field a reader can already scan down the column.
     //
     // keyOperation LOWER makes the match case-insensitive: the backend renders it as
@@ -137,7 +137,7 @@ const ItemTab = ({
       value: `%${search}%`,
     });
     const filterOr = search
-      ? (kind === "activity" ? ["name", "description"] : ["description"]).map(like)
+      ? (kind === "activity" ? ["name"] : ["description"]).map(like)
       : [];
 
     // The filters narrow what the search found, so they are ANDed. The backend combines
@@ -170,7 +170,7 @@ const ItemTab = ({
         ...((kind === "indicator" || kind === "measure") && riskFilter
           ? { linkedRiskCode: riskFilter }
           : {}),
-        ...((kind === "measure" || kind === "risk") && activityFilter
+        ...(kind === "risk" && activityFilter
           ? { linkedActivityCode: activityFilter }
           : {}),
         ...(kind === "risk" && sesFilter ? { sesStandard: sesFilter } : {}),
@@ -307,6 +307,9 @@ const ItemTab = ({
   };
   const DESCRIPTION_TITLE: Partial<Record<RiskProfileItemKind, string>> = {
     activity: t("riskProfileTemplate:columnActivity"),
+    risk: t("riskProfileTemplate:risk"),
+    measure: t("riskProfileTemplate:measure"),
+    indicator: t("riskProfileTemplate:indicator"),
   };
 
   // Activities are listed by name, with the description behind a tooltip so the detail
@@ -345,26 +348,7 @@ const ItemTab = ({
     render: (code: string) => <Tag>{code}</Tag>,
   };
 
-  // The tooltip body for a list of linked codes: one code and description per line,
-  // read from the options payload the editor already holds. Falls back to the bare code
-  // for an item archived since it was linked - options carry active items only, but an
-  // existing link to an archived item survives.
-  const codeSummary = (
-    codes: string[],
-    from: "risks" | "indicators" | "measures"
-  ) => (
-    <>
-      {codes.map((code) => {
-        const match = (options?.[from] ?? []).find((i) => i.code === code);
-        return (
-          <div key={code}>{match ? `${code} · ${match.description}` : code}</div>
-        );
-      })}
-    </>
-  );
-
-  // Both ends of the risk/indicator link render the same way: the codes inline, the
-  // descriptions on hover.
+  // Both ends of the risk/indicator link render the same way: the codes inline.
   const SEARCH_LABEL_KEY: Record<RiskProfileItemKind, string> = {
     activity: "columnActivity",
     risk: "risk",
@@ -374,17 +358,14 @@ const ItemTab = ({
 
   const linkedCodesColumn = (
     titleKey: string,
-    dataIndex: "indicatorCodes" | "riskCodes" | "measureCodes",
-    lookup: "risks" | "indicators" | "measures"
+    dataIndex: "indicatorCodes" | "riskCodes" | "measureCodes"
   ) => ({
     title: t(`riskProfileTemplate:${titleKey}`),
     dataIndex,
     key: dataIndex,
     render: (codes: string[]) =>
       codes?.length ? (
-        <Tooltip title={codeSummary(codes, lookup)}>
-          <span>{codes.join(", ")}</span>
-        </Tooltip>
+        <span>{codes.join(", ")}</span>
       ) : (
         <span className="muted">—</span>
       ),
@@ -392,11 +373,10 @@ const ItemTab = ({
 
   // A risk can carry several measures and several indicators, and their codes together
   // crowd out the description, which is the column people actually read. The count is
-  // what the list needs; the codes and their text stay one hover away.
+  // what the list needs.
   const linkedCountColumn = (
     titleKey: string,
-    dataIndex: "indicatorCodes" | "measureCodes",
-    lookup: "indicators" | "measures"
+    dataIndex: "indicatorCodes" | "measureCodes"
   ) => ({
     title: t(`riskProfileTemplate:${titleKey}`),
     dataIndex,
@@ -405,9 +385,7 @@ const ItemTab = ({
     align: "center" as const,
     render: (codes: string[]) =>
       codes?.length ? (
-        <Tooltip title={codeSummary(codes, lookup)}>
-          <span>{codes.length}</span>
-        </Tooltip>
+        <span>{codes.length}</span>
       ) : (
         <span className="muted">0</span>
       ),
@@ -466,10 +444,10 @@ const ItemTab = ({
           </>
         ),
       },
-      linkedCountColumn("columnMeasureCount", "measureCodes", "measures"),
-      linkedCountColumn("columnIndicatorCount", "indicatorCodes", "indicators"),
+      linkedCountColumn("columnMeasureCount", "measureCodes"),
+      linkedCountColumn("columnIndicatorCount", "indicatorCodes"),
     ],
-    measure: [linkedCodesColumn("linkedRisks", "riskCodes", "risks")],
+    measure: [linkedCodesColumn("linkedRisks", "riskCodes")],
     indicator: [
       {
         title: t("riskProfileTemplate:columnType"),
@@ -513,7 +491,7 @@ const ItemTab = ({
             <span className="muted">—</span>
           ),
         },
-      linkedCodesColumn("suggestedFor", "riskCodes", "risks"),
+      linkedCodesColumn("suggestedFor", "riskCodes"),
     ],
   };
 
@@ -571,7 +549,7 @@ const ItemTab = ({
                 }))}
               />
             )}
-            {(kind === "measure" || kind === "risk") && (
+            {kind === "risk" && (
               <Select
                 allowClear
                 showSearch

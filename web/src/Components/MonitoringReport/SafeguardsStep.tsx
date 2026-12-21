@@ -64,6 +64,9 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
     });
   };
 
+  // The values waiting on the "no risks recorded" confirmation; null when it is closed.
+  const [pendingValues, setPendingValues] = useState<Record<string, unknown> | null>(null);
+
   const proceed = (values: any) => {
     onFinish(values);
     if (next) next();
@@ -76,14 +79,7 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
       return;
     }
 
-    Modal.confirm({
-      title: `${t('safeguardsRegister:noRisksConfirmTitle')}`,
-      content: `${t('safeguardsRegister:noRisksConfirmBody')}`,
-      icon: <ExclamationCircleOutlined />,
-      okText: `${t('safeguardsRegister:continue')}`,
-      cancelText: `${t('safeguardsRegister:goBack')}`,
-      onOk: () => proceed(values),
-    });
+    setPendingValues(values);
   };
 
   return (
@@ -135,6 +131,47 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
           </div>
         </div>
       )}
+
+      {/* The system's own popup layout (icon and title in the header, text and buttons left
+          aligned) rather than Modal.confirm, which centres its text and puts the icon off to
+          one side - the same reason the template editor's discard dialog avoids it. */}
+      <Modal
+        open={pendingValues !== null}
+        title={
+          <div className="popup-header">
+            <div className="icon">
+              <ExclamationCircleOutlined />
+            </div>
+            <div>{t('safeguardsRegister:noRisksConfirmTitle')}</div>
+          </div>
+        }
+        className="popup-primary"
+        width={Math.min(480, window.innerWidth)}
+        centered
+        onCancel={() => setPendingValues(null)}
+        footer={null}
+        destroyOnClose
+      >
+        <p>{t('safeguardsRegister:noRisksConfirmBody')}</p>
+        <div className="dialog-form-left">
+          <div className="footer" style={{ marginTop: 24 }}>
+            <Button htmlType="button" onClick={() => setPendingValues(null)}>
+              {t('safeguardsRegister:goBack')}
+            </Button>
+            <Button
+              className="mg-left-2"
+              type="primary"
+              onClick={() => {
+                const values = pendingValues;
+                setPendingValues(null);
+                proceed(values);
+              }}
+            >
+              {t('safeguardsRegister:continue')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 };
