@@ -4,7 +4,7 @@ import { TFunction } from 'i18next';
 
 import { OVERALL_RISK_CATEGORY_OPTIONS } from '../../../Definitions/Enums/overallRiskCategory';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
-import { isReadOnly } from './helper';
+import { isReadOnly, requiredWhenEditing } from './helper';
 import RiskCard from './RiskCard';
 import './safeguards.scss';
 
@@ -100,6 +100,10 @@ const SafeguardsRegisterForm = (props: SafeguardsRegisterFormProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:overallRiskCategory')}`}
             name="overallRiskCategory"
+            {...requiredWhenEditing(
+              readOnly,
+              `${t('safeguardsRegister:overallRiskCategory')} ${t('isRequired')}`
+            )}
             extra={
               fromPdd && !readOnly
                 ? `${t('safeguardsRegister:carriedFromPdd')}`

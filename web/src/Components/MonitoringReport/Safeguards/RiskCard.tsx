@@ -10,7 +10,16 @@ import {
 } from '../../../Definitions/Enums/projectSafeguards';
 import { SES_STANDARD_LABELS } from '../../../Definitions/Enums/riskProfileTemplate';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
-import { findProfileRisk, isReadOnly, risksForActivity, suggestSignificance } from './helper';
+import {
+  atLeastOneWhenEditing,
+  clearDependents,
+  findProfileRisk,
+  isReadOnly,
+  measuresForRisk,
+  requiredWhenEditing,
+  risksForActivity,
+  suggestSignificance,
+} from './helper';
 import MeasureCard from './MeasureCard';
 import IndicatorCard from './IndicatorCard';
 
@@ -34,7 +43,52 @@ interface RiskCardProps {
 const RiskCard = (props: RiskCardProps) => {
   const { t, name, mode, notApplicable, profile, riskValue, onRemove, onChange } = props;
 
+  const form = Form.useFormInstance();
   const readOnly = isReadOnly(mode, notApplicable);
+  const base = ['risks', name];
+
+  // Changing the risk clears what described the previous one. Measures are only offered from
+  // the new risk's suggestions (plus Other), so a measure picked for the old risk is cleared;
+  // Other and still-suggested measures are kept. Indicators are offered from the whole sector,
+  // so they stay valid and are left alone.
+  const clearRiskDependents = (newRiskCode?: string) => {
+    clearDependents(form, base, ['customText', 'statementSnapshot', 'sesStandards']);
+    const allowed = new Set(measuresForRisk(profile, newRiskCode).map((m) => m.code));
+    const current: Array<{ measureCode?: string } | undefined> = form.getFieldValue([...base, 'measures']) ?? [];
+    current.forEach((measure, index) => {
+      const code = measure?.measureCode;
+      if (code && code !== OTHER_OPTION && !allowed.has(code)) {
+        clearDependents(form, [...base, 'measures', index], [
+          'measureCode',
+          'customText',
+          'textSnapshot',
+        ]);
+      }
+    });
+  };
+
+  const handleRiskChange = (value?: string) => {
+    clearRiskDependents(value);
+    onChange();
+  };
+
+  // Changing the activity clears its own free text, and the risk too when the new activity's
+  // list no longer offers it (Other is always offered, so it is kept).
+  const handleActivityChange = (value?: string) => {
+    clearDependents(form, base, ['customActivityText']);
+    const riskCode = form.getFieldValue([...base, 'riskCode']);
+    const stillOffered =
+      riskCode === OTHER_OPTION ||
+      risksForActivity(profile, value).some((risk) => risk.code === riskCode);
+    if (riskCode && !stillOffered) {
+      form.setFieldValue([...base, 'riskCode'], undefined);
+      clearRiskDependents(undefined);
+    }
+    onChange();
+  };
+  // Mandatory while the register is being filled in; never on a read-only or legacy report.
+  const req = (labelKey: string) =>
+    requiredWhenEditing(readOnly, `${t(labelKey)} ${t('isRequired')}`);
   const riskOther = riskValue?.riskCode === OTHER_OPTION;
   const profileRisk = findProfileRisk(profile, riskValue?.riskCode);
   const activityCustom = riskValue?.activityCode === OTHER_OPTION;
@@ -122,11 +176,12 @@ const RiskCard = (props: RiskCardProps) => {
                   <Form.Item
                     label={`${t('safeguardsRegister:projectActivity')}`}
                     name={[name, 'activityCode']}
+                    {...req('safeguardsRegister:projectActivity')}
                   >
                     <Select
                       placeholder={`${t('safeguardsRegister:select')}`}
                       disabled={readOnly}
-                      onChange={onChange}
+                      onChange={handleActivityChange}
                       allowClear
                     >
                       {(profile?.activities ?? []).map((activity) => (
@@ -168,7 +223,7 @@ const RiskCard = (props: RiskCardProps) => {
                     <Select
                       placeholder={`${t('safeguardsRegister:select')}`}
                       disabled={readOnly}
-                      onChange={onChange}
+                      onChange={handleRiskChange}
                       allowClear
                     >
                       {risksForActivity(profile, riskValue?.activityCode).map((risk) => (
@@ -235,6 +290,7 @@ const RiskCard = (props: RiskCardProps) => {
                 <Form.Item
                   label={`${t('safeguardsRegister:sesStandards')}`}
                   name={[name, 'sesStandards']}
+                  {...req('safeguardsRegister:sesStandards')}
                 >
                   <Select
                     mode="multiple"
@@ -256,6 +312,7 @@ const RiskCard = (props: RiskCardProps) => {
                   <Form.Item
                     label={`${t('safeguardsRegister:impact')}`}
                     name={[name, 'impact']}
+                    {...req('safeguardsRegister:impact')}
                   >
                     <Select disabled={readOnly} onChange={onChange} allowClear>
                       {RISK_RATING_OPTIONS.map((value) => (
@@ -270,6 +327,7 @@ const RiskCard = (props: RiskCardProps) => {
                   <Form.Item
                     label={`${t('safeguardsRegister:probability')}`}
                     name={[name, 'probability']}
+                    {...req('safeguardsRegister:probability')}
                   >
                     <Select disabled={readOnly} onChange={onChange} allowClear>
                       {RISK_RATING_OPTIONS.map((value) => (
@@ -288,6 +346,7 @@ const RiskCard = (props: RiskCardProps) => {
                   <Form.Item
                     label={`${t('safeguardsRegister:significanceLabel')}`}
                     name={[name, 'significance']}
+                    {...req('safeguardsRegister:significanceLabel')}
                     extra={
                       suggestion && !readOnly
                         ? `${t('safeguardsRegister:matrixSuggests')}: ${t(
@@ -317,6 +376,7 @@ const RiskCard = (props: RiskCardProps) => {
               <Form.Item
                 label={`${t('safeguardsRegister:whyThisRating')}`}
                 name={[name, 'rationale']}
+                {...req('safeguardsRegister:whyThisRating')}
               >
                 <TextArea rows={3} disabled={readOnly} />
               </Form.Item>
@@ -326,8 +386,11 @@ const RiskCard = (props: RiskCardProps) => {
                 {t('safeguardsRegister:sectionManagementMeasures')}
               </div>
 
-              <Form.List name={[name, 'measures']}>
-                {(fields, { add, remove }) => (
+              <Form.List
+                name={[name, 'measures']}
+                rules={atLeastOneWhenEditing(readOnly, `${t('safeguardsRegister:atLeastOneMeasure')}`)}
+              >
+                {(fields, { add, remove }, { errors }) => (
                   <>
                     {fields.map((field) => (
                       <MeasureCard
@@ -338,6 +401,7 @@ const RiskCard = (props: RiskCardProps) => {
                         notApplicable={notApplicable}
                         profile={profile}
                         riskCode={riskValue?.riskCode}
+                        riskName={name}
                         measureValue={measures[field.name]}
                         onRemove={
                           readOnly
@@ -363,6 +427,7 @@ const RiskCard = (props: RiskCardProps) => {
                         {t('safeguardsRegister:addMeasure')}
                       </Button>
                     )}
+                    <Form.ErrorList errors={errors} />
                   </>
                 )}
               </Form.List>
@@ -372,8 +437,11 @@ const RiskCard = (props: RiskCardProps) => {
                 {t('safeguardsRegister:sectionIndicators')}
               </div>
 
-              <Form.List name={[name, 'indicators']}>
-                {(fields, { add, remove }) => (
+              <Form.List
+                name={[name, 'indicators']}
+                rules={atLeastOneWhenEditing(readOnly, `${t('safeguardsRegister:atLeastOneIndicator')}`)}
+              >
+                {(fields, { add, remove }, { errors }) => (
                   <>
                     {fields.map((field) => (
                       <IndicatorCard
@@ -411,6 +479,7 @@ const RiskCard = (props: RiskCardProps) => {
                         {t('safeguardsRegister:addIndicator')}
                       </Button>
                     )}
+                    <Form.ErrorList errors={errors} />
                   </>
                 )}
               </Form.List>

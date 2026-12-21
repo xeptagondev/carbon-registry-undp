@@ -184,6 +184,105 @@ export class RiskProfileItemService {
     return wanted;
   }
 
+  // assertCodesExist for an update: codes already linked are exempt from the ACTIVE
+  // requirement, so an archived item that is still linked does not block the save. Order
+  // is preserved - it is the indicator display order.
+  private async assertAddedCodesActive(
+    manager: EntityManager,
+    versionId: string,
+    kind: RiskProfileItemKind,
+    codes: string[],
+    alreadyLinked: Set<string>
+  ): Promise<string[]> {
+    const wanted = Array.from(
+      new Set((codes ?? []).map((c) => c?.trim()).filter(Boolean))
+    );
+    await this.assertCodesExist(
+      manager,
+      versionId,
+      kind,
+      wanted.filter((c) => !alreadyLinked.has(c))
+    );
+    return wanted;
+  }
+
+  // The links of a measure or indicator, edited from the item's side: the same rows the
+  // risk dialog writes, keyed the other way round. Both halves run in the caller's
+  // transaction. `validate` must run BEFORE the item is written (and a code allocated),
+  // `write` after it.
+  private riskLinkSide(kind: "measure" | "indicator") {
+    return kind === "measure"
+      ? { entity: RiskProfileRiskMeasureLink, ownColumn: "measureCode" }
+      : { entity: RiskProfileRiskIndicatorLink, ownColumn: "indicatorCode" };
+  }
+
+  // Validates the risk codes: unknown ones are refused, and so are archived ones unless
+  // the item is already linked to them (an existing link to an archived risk survives).
+  private async validateRiskCodes(
+    manager: EntityManager,
+    versionId: string,
+    kind: "measure" | "indicator",
+    itemCode: string | undefined,
+    riskCodes: string[]
+  ): Promise<string[]> {
+    const { entity, ownColumn } = this.riskLinkSide(kind);
+    const linked: any[] = itemCode
+      ? await manager.find<any>(entity, { where: { versionId, [ownColumn]: itemCode } })
+      : [];
+    return this.assertAddedCodesActive(
+      manager,
+      versionId,
+      "risk",
+      riskCodes,
+      new Set(linked.map((l) => l.riskCode))
+    );
+  }
+
+  private async writeRiskLinks(
+    manager: EntityManager,
+    kind: "measure" | "indicator",
+    row: { templateId: string; versionId: string; code: string },
+    riskCodes: string[],
+    actor: string
+  ): Promise<void> {
+    const { entity, ownColumn } = this.riskLinkSide(kind);
+    const existing: any[] = await manager.find<any>(entity, {
+      where: { versionId: row.versionId, [ownColumn]: row.code },
+    });
+    const have = new Set(existing.map((l) => l.riskCode));
+    const want = new Set(riskCodes);
+
+    const remove = [...have].filter((c) => !want.has(c));
+    if (remove.length > 0) {
+      await manager.delete(entity, {
+        versionId: row.versionId,
+        [ownColumn]: row.code,
+        riskCode: In(remove),
+      });
+    }
+
+    for (const riskCode of riskCodes.filter((c) => !have.has(c))) {
+      let sortOrder: number | undefined;
+      if (kind === "indicator") {
+        // Appended to the risk's indicator list, so it never reshuffles an order the
+        // registry has already arranged.
+        const siblings = await manager.find(RiskProfileRiskIndicatorLink, {
+          where: { versionId: row.versionId, riskCode },
+        });
+        sortOrder = siblings.reduce((max, l) => Math.max(max, l.sortOrder), -1) + 1;
+      }
+      await manager.insert(entity, {
+        templateId: row.templateId,
+        versionId: row.versionId,
+        riskCode,
+        [ownColumn]: row.code,
+        ...(sortOrder === undefined ? {} : { sortOrder }),
+        createdTime: new Date().getTime(),
+        createdBy: actor,
+      } as any);
+    }
+  }
+
   private cleanMeansOfVerification(values?: string[]): string[] | undefined {
     if (values === undefined) return undefined;
     const cleaned = Array.from(
@@ -277,7 +376,10 @@ export class RiskProfileItemService {
       this.helperService.parseMongoQueryToSQLWithTable(table, abilityCondition),
       table
     );
-    if (where) qb.where(where);
+    // Parenthesised: generateWhereSQL returns a bare "a or b" for a filterOr search, and
+    // AND binds tighter than OR, so unwrapped the version condition below could attach to
+    // only the last term and rows from other versions would match the search.
+    if (where) qb.where(`(${where})`);
 
     // Scoped to one version always, and to active items unless the editor's "Show
     // archived" toggle is on. Bound parameters rather than interpolation, so neither can
@@ -673,12 +775,25 @@ export class RiskProfileItemService {
     dto: RiskProfileMeasureCreateDto,
     user: User
   ): Promise<DataResponseDto> {
+    let riskCodes: string[] = [];
+    const actor = this.actor(user);
     return this.createItem(
       "measure",
       dto.templateId,
       dto.description,
       dto.sortOrder,
-      user
+      user,
+      async (manager, versionId) => {
+        riskCodes = await this.validateRiskCodes(
+          manager,
+          versionId,
+          "measure",
+          undefined,
+          dto.riskCodes ?? []
+        );
+      },
+      undefined,
+      (manager, row) => this.writeRiskLinks(manager, "measure", row, riskCodes, actor)
     );
   }
 
@@ -687,13 +802,23 @@ export class RiskProfileItemService {
     user: User
   ): Promise<DataResponseDto> {
     const meansOfVerification = this.cleanMeansOfVerification(dto.meansOfVerification);
+    let riskCodes: string[] = [];
+    const actor = this.actor(user);
     return this.createItem(
       "indicator",
       dto.templateId,
       dto.description,
       dto.sortOrder,
       user,
-      undefined,
+      async (manager, versionId) => {
+        riskCodes = await this.validateRiskCodes(
+          manager,
+          versionId,
+          "indicator",
+          undefined,
+          dto.riskCodes ?? []
+        );
+      },
       async () => ({
         unit: dto.unit,
         target: dto.target?.trim() ?? null,
@@ -706,7 +831,8 @@ export class RiskProfileItemService {
         },
         sexDisaggregated: dto.sexDisaggregated ?? false,
         dataSourceHint: dto.dataSourceHint?.trim() ?? null,
-      })
+      }),
+      (manager, row) => this.writeRiskLinks(manager, "indicator", row, riskCodes, actor)
     );
   }
 
@@ -808,7 +934,33 @@ export class RiskProfileItemService {
     dto: RiskProfileMeasureUpdateDto,
     user: User
   ): Promise<DataResponseDto> {
-    return this.updateItem("measure", dto.id, dto.description, dto.sortOrder, user);
+    let riskCodes: string[] | undefined;
+    const actor = this.actor(user);
+    return this.updateItem(
+      "measure",
+      dto.id,
+      dto.description,
+      dto.sortOrder,
+      user,
+      async (manager, row, versionId) => {
+        // Omitted means "leave the links as they are"; an empty array detaches all.
+        if (dto.riskCodes !== undefined) {
+          riskCodes = await this.validateRiskCodes(
+            manager,
+            versionId,
+            "measure",
+            row.code,
+            dto.riskCodes
+          );
+        }
+        return {};
+      },
+      async (manager, row) => {
+        if (riskCodes !== undefined) {
+          await this.writeRiskLinks(manager, "measure", row, riskCodes, actor);
+        }
+      }
+    );
   }
 
   async updateIndicator(
@@ -816,25 +968,45 @@ export class RiskProfileItemService {
     user: User
   ): Promise<DataResponseDto> {
     const meansOfVerification = this.cleanMeansOfVerification(dto.meansOfVerification);
+    let riskCodes: string[] | undefined;
+    const actor = this.actor(user);
     return this.updateItem(
       "indicator",
       dto.id,
       dto.description,
       dto.sortOrder,
       user,
-      async () => ({
-        unit: dto.unit,
-        target: dto.target?.trim() ?? null,
-        ...(meansOfVerification === undefined ? {} : { meansOfVerification }),
-        type: dto.type,
-        criteria: {
-          fail: dto.criteria.fail.trim(),
-          ...(dto.criteria.needsWork ? { needsWork: dto.criteria.needsWork.trim() } : {}),
-          pass: dto.criteria.pass.trim(),
-        },
-        sexDisaggregated: dto.sexDisaggregated ?? false,
-        dataSourceHint: dto.dataSourceHint?.trim() ?? null,
-      })
+      async (manager, row, versionId) => {
+        if (dto.riskCodes !== undefined) {
+          riskCodes = await this.validateRiskCodes(
+            manager,
+            versionId,
+            "indicator",
+            row.code,
+            dto.riskCodes
+          );
+        }
+        return {
+          unit: dto.unit,
+          target: dto.target?.trim() ?? null,
+          ...(meansOfVerification === undefined ? {} : { meansOfVerification }),
+          type: dto.type,
+          criteria: {
+            fail: dto.criteria.fail.trim(),
+            ...(dto.criteria.needsWork
+              ? { needsWork: dto.criteria.needsWork.trim() }
+              : {}),
+            pass: dto.criteria.pass.trim(),
+          },
+          sexDisaggregated: dto.sexDisaggregated ?? false,
+          dataSourceHint: dto.dataSourceHint?.trim() ?? null,
+        };
+      },
+      async (manager, row) => {
+        if (riskCodes !== undefined) {
+          await this.writeRiskLinks(manager, "indicator", row, riskCodes, actor);
+        }
+      }
     );
   }
 
@@ -851,20 +1023,32 @@ export class RiskProfileItemService {
       user,
       async (manager, row, versionId) => {
         await this.assertCodesExist(manager, versionId, "activity", [dto.activityCode]);
+        // A link to a measure or indicator that has since been archived survives, and the
+        // editor submits the full list back with it still in. Only codes being ADDED by
+        // this edit must be active; one already linked is kept as it is, otherwise any
+        // risk with an archived link could never be saved again.
         if (dto.measureCodes !== undefined) {
-          measureCodes = await this.assertCodesExist(
+          const linked = await manager.find(RiskProfileRiskMeasureLink, {
+            where: { versionId, riskCode: row.code },
+          });
+          measureCodes = await this.assertAddedCodesActive(
             manager,
             versionId,
             "measure",
-            dto.measureCodes
+            dto.measureCodes,
+            new Set(linked.map((l) => l.measureCode))
           );
         }
         if (dto.indicatorCodes !== undefined) {
-          indicatorCodes = await this.assertCodesExist(
+          const linked = await manager.find(RiskProfileRiskIndicatorLink, {
+            where: { versionId, riskCode: row.code },
+          });
+          indicatorCodes = await this.assertAddedCodesActive(
             manager,
             versionId,
             "indicator",
-            dto.indicatorCodes
+            dto.indicatorCodes,
+            new Set(linked.map((l) => l.indicatorCode))
           );
         }
         return {
@@ -1011,11 +1195,16 @@ export class RiskProfileItemService {
 
     const links = await this.riskRepo.manager.transaction(async (manager) => {
       const { row, version } = await this.resolveWritableItem(manager, "risk", dto.riskId);
-      const codes = await this.assertCodesExist(
+      // Reordering must not be blocked by an indicator that is archived but still linked.
+      const linked = await manager.find(RiskProfileRiskIndicatorLink, {
+        where: { versionId: version.versionId, riskCode: row.code },
+      });
+      const codes = await this.assertAddedCodesActive(
         manager,
         version.versionId,
         "indicator",
-        dto.indicatorCodes
+        dto.indicatorCodes,
+        new Set(linked.map((l) => l.indicatorCode))
       );
 
       await this.replaceIndicatorLinks(manager, row, codes, actor);

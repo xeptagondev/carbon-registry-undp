@@ -10,7 +10,7 @@ import {
   OTHER_OPTION,
 } from '../../../Definitions/Enums/projectSafeguards';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
-import { isReadOnly, measuresForRisk } from './helper';
+import { clearDependents, isReadOnly, measuresForRisk, requiredWhenEditing } from './helper';
 
 interface MeasureCardProps {
   t: TFunction<string[], undefined, string[]>;
@@ -19,6 +19,8 @@ interface MeasureCardProps {
   notApplicable?: boolean;
   profile?: SafeguardsProfile;
   riskCode?: string;
+  // The parent risk's index in the risks Form.List, for absolute field paths.
+  riskName: number;
   measureValue: any;
   onRemove?: () => void;
   onChange: () => void;
@@ -38,12 +40,23 @@ const MeasureCard = (props: MeasureCardProps) => {
     notApplicable,
     profile,
     riskCode,
+    riskName,
     measureValue,
     onRemove,
     onChange,
   } = props;
 
+  const form = Form.useFormInstance();
   const readOnly = isReadOnly(mode, notApplicable);
+  // A dropdown change clears the fields that only made sense for the previous choice.
+  const base = ['risks', riskName, 'measures', name];
+  const changeClearing = (fields: string[]) => () => {
+    clearDependents(form, base, fields);
+    onChange();
+  };
+  // Mandatory while the register is being filled in; never on a read-only or legacy report.
+  const req = (labelKey: string) =>
+    requiredWhenEditing(readOnly, `${t(labelKey)} ${t('isRequired')}`);
   const measureOther = measureValue?.measureCode === OTHER_OPTION;
   // MEASURE_RESPONSIBLE_OPTIONS' own Other entry is the literal string 'Other', not
   // the OTHER_OPTION sentinel used by the profile pickers - this list has no profile codes to
@@ -76,7 +89,7 @@ const MeasureCard = (props: MeasureCardProps) => {
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
               disabled={readOnly}
-              onChange={onChange}
+              onChange={changeClearing(['customText','textSnapshot'])}
               allowClear
             >
               {suggested.map((measure) => (
@@ -136,11 +149,12 @@ const MeasureCard = (props: MeasureCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:responsible')}`}
             name={[name, 'responsibleEntity']}
+            {...req('safeguardsRegister:responsible')}
           >
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
               disabled={readOnly}
-              onChange={onChange}
+              onChange={changeClearing(['customResponsibleEntity'])}
               allowClear
             >
               {MEASURE_RESPONSIBLE_OPTIONS.map((option) => (
@@ -176,11 +190,15 @@ const MeasureCard = (props: MeasureCardProps) => {
         <Col xl={8} md={24}>
           {/* Relative to the project's own schedule, not to calendar dates: a developer reports
               "before construction", not a quarter. */}
-          <Form.Item label={`${t('safeguardsRegister:timing')}`} name={[name, 'timing']}>
+          <Form.Item
+            label={`${t('safeguardsRegister:timing')}`}
+            name={[name, 'timing']}
+            {...req('safeguardsRegister:timing')}
+          >
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
               disabled={readOnly}
-              onChange={onChange}
+              onChange={changeClearing(['customTiming'])}
               allowClear
             >
               {MEASURE_TIMING_OPTIONS.map((option) => (
@@ -218,6 +236,7 @@ const MeasureCard = (props: MeasureCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:measureStatusLabel')}`}
             name={[name, 'status']}
+            {...req('safeguardsRegister:measureStatusLabel')}
           >
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}

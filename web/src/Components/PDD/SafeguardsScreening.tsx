@@ -127,14 +127,12 @@ const SafeguardsScreening = (props: CustomStepsProps) => {
                       maxCount={1}
                       disabled={disableFields}
                     >
-                      <Button
-                        className="upload-doc"
-                        size="large"
-                        icon={<UploadOutlined />}
-                        disabled={disableFields}
-                      >
-                        {t('PDD:upload')}
-                      </Button>
+                      {/* View mode only lists the attached file; there is nothing to upload. */}
+                      {!disableFields && (
+                        <Button className="upload-doc" size="large" icon={<UploadOutlined />}>
+                          {t('PDD:upload')}
+                        </Button>
+                      )}
                     </Upload>
                   </Form.Item>
                 </Col>

@@ -92,8 +92,27 @@ export class RiskProfileActivityUpdateDto extends RiskProfileItemUpdateBase {
 
 // ----------------------------------------------------------------- measure
 
-export class RiskProfileMeasureCreateDto extends RiskProfileItemCreateBase {}
-export class RiskProfileMeasureUpdateDto extends RiskProfileItemUpdateBase {}
+// The risks a measure is attached to. The link is stored per risk, so this is the same
+// data the risk dialog edits from the other side. Omitted on update means "leave the
+// links alone"; an empty array means "detach it from every risk".
+export class RiskProfileMeasureCreateDto extends RiskProfileItemCreateBase {
+  // Risks this measure is attached to.
+  @ApiPropertyOptional({ example: ["R01", "R03"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  riskCodes?: string[];
+}
+export class RiskProfileMeasureUpdateDto extends RiskProfileItemUpdateBase {
+  // Risks this measure is attached to; omitted leaves the links alone.
+  @ApiPropertyOptional({ example: ["R01", "R03"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  riskCodes?: string[];
+}
 
 // ----------------------------------------------------------------- risk
 
@@ -259,6 +278,14 @@ export class RiskProfileIndicatorCreateDto extends RiskProfileItemCreateBase {
   @IsString()
   @MaxLength(1000)
   dataSourceHint?: string;
+
+  // Risks this indicator is suggested for.
+  @ApiPropertyOptional({ example: ["R01", "R03"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  riskCodes?: string[];
 }
 
 export class RiskProfileIndicatorUpdateDto extends RiskProfileItemUpdateBase {
@@ -303,4 +330,12 @@ export class RiskProfileIndicatorUpdateDto extends RiskProfileItemUpdateBase {
   @IsString()
   @MaxLength(1000)
   dataSourceHint?: string;
+
+  // Risks this indicator is suggested for; omitted leaves the links alone.
+  @ApiPropertyOptional({ example: ["R01", "R03"] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  riskCodes?: string[];
 }

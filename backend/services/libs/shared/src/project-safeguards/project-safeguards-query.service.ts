@@ -352,10 +352,19 @@ export class ProjectSafeguardsQueryService {
           HttpStatus.BAD_REQUEST
         );
       }
-      qb.orderBy(
-        `"${REGISTER_VIEW}".${this.helperService.generateSortCol(query.sort.key)}`,
-        query.sort.order === "DESC" ? "DESC" : "ASC"
-      );
+      const direction = query.sort.order === "DESC" ? "DESC" : "ASC";
+      if (query.sort.key === "derivedRiskCategory") {
+        // Sort what the column shows: the derived category, else the screened one (the list falls
+        // back the same way). Cast to text so it is alphabetical even if the column is a Postgres
+        // enum, which would otherwise sort by declaration order; unrated rows go last either way.
+        qb.orderBy(
+          `COALESCE("${REGISTER_VIEW}"."derivedRiskCategory", "${REGISTER_VIEW}"."overallRiskCategory")::text`,
+          direction,
+          "NULLS LAST"
+        ).addOrderBy(`"${REGISTER_VIEW}"."submittedTime"`, "DESC");
+      } else {
+        qb.orderBy(`"${REGISTER_VIEW}".${this.helperService.generateSortCol(query.sort.key)}`, direction);
+      }
     } else {
       qb.orderBy(`"${REGISTER_VIEW}"."submittedTime"`, "DESC");
     }

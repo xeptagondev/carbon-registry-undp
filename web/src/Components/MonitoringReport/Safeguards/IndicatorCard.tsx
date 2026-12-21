@@ -10,10 +10,12 @@ import {
 import { RiskIndicatorUnit } from '../../../Definitions/Enums/riskProfileTemplate';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
 import {
+  clearDependents,
   findProfileIndicator,
   indicatorsForRisk,
   isReadOnly,
   otherIndicatorsForSector,
+  requiredWhenEditing,
 } from './helper';
 
 interface IndicatorCardProps {
@@ -60,17 +62,30 @@ const IndicatorCard = (props: IndicatorCardProps) => {
 
   const form = Form.useFormInstance();
   const readOnly = isReadOnly(mode, notApplicable);
+  // Mandatory while the register is being filled in; never on a read-only or legacy report.
+  const req = (labelKey: string) =>
+    requiredWhenEditing(readOnly, `${t(labelKey)} ${t('isRequired')}`);
   const indicatorOther = indicatorValue?.indicatorCode === OTHER_OPTION;
 
   // Target tracks whichever indicator is picked - it is the profile's own definition of
   // done, not the developer's to compose, so switching indicators replaces it rather than
   // leaving the previous one's value behind. Never fires for a typed indicator, which has no
   // profile target to offer; Target stays editable there since there is nothing to defer to.
+  // Everything else that described the previous indicator is cleared with it, so nothing from
+  // the old choice is carried over under the new one.
   const handleIndicatorChange = (value: string) => {
-    if (value !== OTHER_OPTION) {
+    const base = ['risks', riskName, 'indicators', name];
+    clearDependents(form, base, [
+      'customText',
+      'textSnapshot',
+      'unit',
+      'criteria',
+      'meansOfVerification',
+      'target',
+    ]);
+    if (value && value !== OTHER_OPTION) {
       const selectedTarget = findProfileIndicator(profile, value)?.target;
-      const targetPath = ['risks', riskName, 'indicators', name, 'target'];
-      form.setFieldValue(targetPath, selectedTarget ?? undefined);
+      form.setFieldValue([...base, 'target'], selectedTarget ?? undefined);
     }
     onChange();
   };
@@ -180,7 +195,11 @@ const IndicatorCard = (props: IndicatorCardProps) => {
               indicator there is no profile entry to read, so here, and only here, it is a
               real field the developer sets. */}
           {indicatorOther ? (
-            <Form.Item label={`${t('safeguardsRegister:unit')}`} name={[name, 'unit']}>
+            <Form.Item
+              label={`${t('safeguardsRegister:unit')}`}
+              name={[name, 'unit']}
+              {...req('safeguardsRegister:unit')}
+            >
               <Select placeholder={`${t('safeguardsRegister:select')}`} disabled={readOnly} allowClear>
                 {Object.values(RiskIndicatorUnit).map((value) => (
                   <Select.Option key={value} value={value}>
@@ -196,7 +215,11 @@ const IndicatorCard = (props: IndicatorCardProps) => {
           )}
         </Col>
         <Col xl={8} md={24}>
-          <Form.Item label={`${t('safeguardsRegister:target')}`} name={[name, 'target']}>
+          <Form.Item
+            label={`${t('safeguardsRegister:target')}`}
+            name={[name, 'target']}
+            {...req('safeguardsRegister:target')}
+          >
             <Input disabled={readOnly} />
           </Form.Item>
         </Col>
@@ -204,6 +227,7 @@ const IndicatorCard = (props: IndicatorCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:valueThisPeriod')}`}
             name={[name, 'valueThisPeriod']}
+            {...req('safeguardsRegister:valueThisPeriod')}
             // Free text, not a number input: real reported values read "22% (164 of 738 farmers
             // geolocated)", and forcing a number would lose the part that makes it verifiable.
             // The chartable number is parsed out of it server-side.
@@ -222,6 +246,7 @@ const IndicatorCard = (props: IndicatorCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:meansOfVerification')}`}
             name={[name, 'meansOfVerification']}
+            {...req('safeguardsRegister:meansOfVerification')}
           >
             {meansOfVerificationOptions.length > 0 ? (
               <Select
@@ -247,6 +272,7 @@ const IndicatorCard = (props: IndicatorCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:evidenceLink')}`}
             name={[name, 'evidenceUrl']}
+            {...req('safeguardsRegister:evidenceLink')}
           >
             <Input disabled={readOnly} placeholder="https://" />
           </Form.Item>
@@ -255,6 +281,7 @@ const IndicatorCard = (props: IndicatorCardProps) => {
           <Form.Item
             label={`${t('safeguardsRegister:evidenceDate')}`}
             name={[name, 'evidenceDate']}
+            {...req('safeguardsRegister:evidenceDate')}
           >
             <DatePicker disabled={readOnly} style={{ width: '100%' }} />
           </Form.Item>
@@ -263,7 +290,11 @@ const IndicatorCard = (props: IndicatorCardProps) => {
 
       <Row className="row" gutter={[16, 0]}>
         <Col xl={12} md={24}>
-          <Form.Item label={`${t('safeguardsRegister:producedBy')}`} name={[name, 'producedBy']}>
+          <Form.Item
+            label={`${t('safeguardsRegister:producedBy')}`}
+            name={[name, 'producedBy']}
+            {...req('safeguardsRegister:producedBy')}
+          >
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
               disabled={readOnly}
@@ -280,7 +311,11 @@ const IndicatorCard = (props: IndicatorCardProps) => {
         <Col xl={12} md={24}>
           {/* Per document, not per project: grievance records and FPIC minutes routinely name
               individuals, and the developer is who knows which of theirs do. */}
-          <Form.Item label={`${t('safeguardsRegister:whoCanSeeIt')}`} name={[name, 'visibility']}>
+          <Form.Item
+            label={`${t('safeguardsRegister:whoCanSeeIt')}`}
+            name={[name, 'visibility']}
+            {...req('safeguardsRegister:whoCanSeeIt')}
+          >
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
               disabled={readOnly}

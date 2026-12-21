@@ -145,6 +145,57 @@ const AddEditItemDialog = ({
     }
   };
 
+  // A template is one per sector, and `options` is its open draft's active items, so a
+  // match here is a duplicate within the sector. Only a warning: the same wording can be
+  // legitimate, and the server does not forbid it. Compared case- and whitespace-
+  // insensitively, and never against the item being edited.
+  const watchedName = Form.useWatch("name", form);
+  const watchedDescription = Form.useWatch("description", form);
+  const duplicateOf = (() => {
+    const field = kind === "activity" ? "name" : "description";
+    const typed = kind === "activity" ? watchedName : watchedDescription;
+    const normalise = (s?: string) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+    const wanted = normalise(typed);
+    if (!wanted) return undefined;
+    const pool: any[] = (options as any)?.[`${kind === "activity" ? "activities" : `${kind}s`}`] ?? [];
+    return pool.find((o) => o.code !== item?.code && normalise(o[field]) === wanted);
+  })();
+  const duplicateWarning = duplicateOf
+    ? t(`riskProfileTemplate:duplicateWarning${kind[0].toUpperCase()}${kind.slice(1)}`, {
+        existing: duplicateOf[kind === "activity" ? "name" : "description"],
+        code: duplicateOf.code,
+      })
+    : undefined;
+  const duplicateProps = duplicateWarning
+    ? { validateStatus: "warning" as const, help: duplicateWarning }
+    : {};
+
+  // `options` carries active items only, so a selected code missing from it is an
+  // archived item the risk is still linked to. Saving keeps that link, so this is a
+  // warning under the field, not an error. Not computed until options have loaded, or
+  // every code would look archived.
+  const watchedMeasureCodes: string[] | undefined = Form.useWatch("measureCodes", form);
+  const watchedIndicatorCodes: string[] | undefined = Form.useWatch(
+    "indicatorCodes",
+    form
+  );
+  const watchedRiskCodes: string[] | undefined = Form.useWatch("riskCodes", form);
+  const archivedLinksProps = (
+    codes: string[] | undefined,
+    pool: { code: string }[] | undefined
+  ) => {
+    if (!options) return {};
+    const archived = (codes ?? []).filter((c) => !(pool ?? []).some((o) => o.code === c));
+    return archived.length > 0
+      ? {
+          validateStatus: "warning" as const,
+          help: t("riskProfileTemplate:archivedLinksWarning", {
+            codes: archived.join(", "),
+          }),
+        }
+      : {};
+  };
+
   const required = [{ required: true, message: t("riskProfileTemplate:required") }];
   // Drives whether the needsWork band is REQUIRED - it is offered either way. The
   // server enforces the same rule.
@@ -190,6 +241,7 @@ const AddEditItemDialog = ({
             name="name"
             label={t("riskProfileTemplate:activityName")}
             rules={required}
+            {...duplicateProps}
           >
             <Input
               maxLength={200}
@@ -202,6 +254,7 @@ const AddEditItemDialog = ({
           name="description"
           label={t(`riskProfileTemplate:${descriptionLabelKey[kind]}`)}
           rules={required}
+          {...(kind !== "activity" ? duplicateProps : {})}
         >
           <Input.TextArea
             rows={3}
@@ -212,6 +265,31 @@ const AddEditItemDialog = ({
             )}
           />
         </Form.Item>
+
+        {/* The same links the risk dialog edits, from the other end: a measure is attached
+            to risks, an indicator is suggested for them. Optional - an item may exist
+            before any risk uses it. */}
+        {(kind === "measure" || kind === "indicator") && (
+          <Form.Item
+            name="riskCodes"
+            label={t(
+              kind === "measure"
+                ? "riskProfileTemplate:linkedRisks"
+                : "riskProfileTemplate:suggestedFor"
+            )}
+            {...archivedLinksProps(watchedRiskCodes, options?.risks)}
+          >
+            <Select
+              mode="multiple"
+              optionFilterProp="label"
+              placeholder={t("riskProfileTemplate:selectRisks")}
+              options={(options?.risks ?? []).map((o) => ({
+                value: o.code,
+                label: `${o.code} · ${o.description}`,
+              }))}
+            />
+          </Form.Item>
+        )}
 
         {kind === "risk" && (
           <>
@@ -246,7 +324,11 @@ const AddEditItemDialog = ({
                 }))}
               />
             </Form.Item>
-            <Form.Item name="measureCodes" label={t("riskProfileTemplate:measures")}>
+            <Form.Item
+              name="measureCodes"
+              label={t("riskProfileTemplate:measures")}
+              {...archivedLinksProps(watchedMeasureCodes, options?.measures)}
+            >
               {/* Order is not meaningful for measures, so a plain multi-select. */}
               <Select
                 mode="multiple"
@@ -258,7 +340,11 @@ const AddEditItemDialog = ({
                 }))}
               />
             </Form.Item>
-            <Form.Item name="indicatorCodes" label={t("riskProfileTemplate:indicators")}>
+            <Form.Item
+              name="indicatorCodes"
+              label={t("riskProfileTemplate:indicators")}
+              {...archivedLinksProps(watchedIndicatorCodes, options?.indicators)}
+            >
               <IndicatorOrderSelect
                 options={options?.indicators ?? []}
                 placeholder={t("riskProfileTemplate:selectIndicators")}

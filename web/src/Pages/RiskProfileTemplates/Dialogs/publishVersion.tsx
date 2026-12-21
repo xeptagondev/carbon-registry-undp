@@ -85,16 +85,29 @@ const PublishVersionDialog = ({
         dataSource={entries}
         renderItem={(entry) => (
           <List.Item>
-            <Space>
+            <Space align="start">
               <Tag color={color}>{entry.code}</Tag>
-              {/* An activity is named the same way here as in every other list. */}
-              <span>{entry.name ?? entry.description}</span>
-              {entry.changedFields && entry.changedFields.length > 0 && (
-                <span className="muted">({entry.changedFields.join(", ")})</span>
-              )}
-              {entry.archiveReason && (
-                <span className="muted">— {entry.archiveReason}</span>
-              )}
+              <div>
+                {/* An activity is named the same way here as in every other list. */}
+                <div>{entry.name ?? entry.description}</div>
+                {entry.changedFields && entry.changedFields.length > 0 && (
+                  // Under the item name, so a long name keeps the full width. Which
+                  // fields changed, by label - not what they changed from or to.
+                  // defaultValue keeps an unmapped key readable rather than showing a
+                  // translation key.
+                  <div className="muted">
+                    {t("riskProfileTemplate:changedFieldsLabel")}{" "}
+                    {entry.changedFields
+                      .map((f) =>
+                        t(`riskProfileTemplate:changedField_${f}`, { defaultValue: f })
+                      )
+                      .join(", ")}
+                  </div>
+                )}
+                {entry.archiveReason && (
+                  <div className="muted">— {entry.archiveReason}</div>
+                )}
+              </div>
             </Space>
           </List.Item>
         )}

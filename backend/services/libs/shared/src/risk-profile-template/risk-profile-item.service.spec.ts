@@ -477,6 +477,110 @@ describe("update", () => {
     ).rejects.toThrow(/unknownCodes:Measure,M99/);
     expect(linkedMeasures(draftId, "R01")).toEqual(["M01"]);
   });
+
+  it("keeps a link to an archived measure or indicator when the risk is edited", async () => {
+    const draftId = await openDraft();
+    row(RiskProfileMeasure, { versionId: draftId, code: "M01" }).status =
+      RiskProfileItemStatus.ARCHIVED;
+    row(RiskProfileIndicator, { versionId: draftId, code: "SES1" }).status =
+      RiskProfileItemStatus.ARCHIVED;
+    const risk = row(RiskProfileRisk, { versionId: draftId, code: "R01" });
+
+    await service.updateRisk(
+      {
+        id: risk.id,
+        description: "reworded",
+        activityCode: "A1",
+        sesStandards: [SesStandard.S5_DISPLACEMENT],
+        measureCodes: ["M01"],
+        indicatorCodes: ["SES1"],
+      },
+      dnaAdmin
+    );
+
+    expect(linkedMeasures(draftId, "R01")).toEqual(["M01"]);
+    expect(linkedIndicators(draftId, "R01")).toEqual(["SES1"]);
+  });
+
+  it("links a measure to risks from the measure's own dialog", async () => {
+    const draftId = await openDraft();
+    seedRisk(draftId, "R02", "A1");
+    const measure = row(RiskProfileMeasure, { versionId: draftId, code: "M01" });
+
+    // M01 starts on R01; the edit moves it to R02 only.
+    await service.updateMeasure(
+      { id: measure.id, description: "measure M01", riskCodes: ["R02"] },
+      dnaAdmin
+    );
+
+    expect(linkedMeasures(draftId, "R01")).toEqual([]);
+    expect(linkedMeasures(draftId, "R02")).toEqual(["M01"]);
+  });
+
+  it("leaves a measure's links alone when riskCodes is omitted", async () => {
+    const draftId = await openDraft();
+    const measure = row(RiskProfileMeasure, { versionId: draftId, code: "M01" });
+
+    await service.updateMeasure({ id: measure.id, description: "reworded" }, dnaAdmin);
+
+    expect(linkedMeasures(draftId, "R01")).toEqual(["M01"]);
+  });
+
+  it("suggests an indicator for a risk, appended after the ones already there", async () => {
+    const draftId = await openDraft();
+    seedIndicator(draftId, "SES2");
+    const indicator = row(RiskProfileIndicator, { versionId: draftId, code: "SES2" });
+
+    await service.updateIndicator(
+      {
+        id: indicator.id,
+        description: indicator.description,
+        unit: indicator.unit,
+        type: indicator.type,
+        criteria: indicator.criteria,
+        riskCodes: ["R01"],
+      },
+      dnaAdmin
+    );
+
+    expect(linkedIndicators(draftId, "R01")).toEqual(["SES1", "SES2"]);
+  });
+
+  it("links the risks chosen when a measure is created, and refuses an unknown one", async () => {
+    const draftId = await openDraft();
+
+    const created = await service.createMeasure(
+      { templateId: TEMPLATE_ID, description: "new measure", riskCodes: ["R01"] },
+      dnaAdmin
+    );
+    expect(linkedMeasures(draftId, "R01")).toContain(created.data.code);
+
+    await expect(
+      service.createMeasure(
+        { templateId: TEMPLATE_ID, description: "other", riskCodes: ["R99"] },
+        dnaAdmin
+      )
+    ).rejects.toThrow(/unknownCodes:Risk,R99/);
+  });
+
+  it("still refuses to newly link an archived measure", async () => {
+    const draftId = await openDraft();
+    seedMeasure(draftId, "M02", { status: RiskProfileItemStatus.ARCHIVED });
+    const risk = row(RiskProfileRisk, { versionId: draftId, code: "R01" });
+
+    await expect(
+      service.updateRisk(
+        {
+          id: risk.id,
+          description: "reworded",
+          activityCode: "A1",
+          sesStandards: [SesStandard.S5_DISPLACEMENT],
+          measureCodes: ["M01", "M02"],
+        },
+        dnaAdmin
+      )
+    ).rejects.toThrow(/unknownCodes:Measure,M02/);
+  });
 });
 
 // ----------------------------------------------------------------- archive

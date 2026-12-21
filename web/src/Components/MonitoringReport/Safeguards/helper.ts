@@ -17,6 +17,40 @@ import {
 export const isReadOnly = (mode: SafeguardsFormMode, notApplicable?: boolean): boolean =>
   !!notApplicable || mode !== 'edit';
 
+// Spread onto a Form.Item to make it mandatory while the register is being filled in. Nothing
+// is required when read-only - which covers a legacy report with no safeguards section, so those
+// can still be submitted. Rejects blank strings and empty arrays, not just undefined.
+export const requiredWhenEditing = (readOnly: boolean, message: string) =>
+  readOnly
+    ? {}
+    : {
+        required: true,
+        rules: [
+          {
+            validator: async (_rule: unknown, value: unknown) => {
+              const empty =
+                value === undefined ||
+                value === null ||
+                (typeof value === 'string' && value.trim() === '') ||
+                (Array.isArray(value) && value.length === 0);
+              if (empty) throw new Error(message);
+            },
+          },
+        ],
+      };
+
+// For a Form.List: at least one entry while editing.
+export const atLeastOneWhenEditing = (readOnly: boolean, message: string) =>
+  readOnly
+    ? []
+    : [
+        {
+          validator: async (_rule: unknown, items: unknown[]) => {
+            if (!items || items.length === 0) throw new Error(message);
+          },
+        },
+      ];
+
 // Asked of the PDD's screening object by three different reports, so it lives in Utils rather
 // than in any one of them - see there for why one definition matters.
 export { hasSafeguardsScreening } from '../../../Utils/safeguardsScreening';
@@ -100,6 +134,15 @@ export const findProfileRisk = (profile: SafeguardsProfile | undefined, riskCode
   riskCode && riskCode !== OTHER_OPTION
     ? profile?.risks.find((r) => r.code === riskCode)
     : undefined;
+
+// Clears the fields that depended on a dropdown the user just changed. Paths are absolute
+// (form.setFieldValue has no notion of "relative to this Form.List row"). Snapshots are cleared
+// too: they describe the item that was picked before, not the one picked now.
+export const clearDependents = (
+  form: { setFieldValue: (path: (string | number)[], value: unknown) => void },
+  base: (string | number)[],
+  fields: string[]
+) => fields.forEach((field) => form.setFieldValue([...base, field], undefined));
 
 export const findProfileIndicator = (
   profile: SafeguardsProfile | undefined,
