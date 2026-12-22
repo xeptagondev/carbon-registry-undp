@@ -184,5 +184,8 @@
   "saved": "Guardado",
   "published": "V{{number}} publicada",
   "draftCreated": "Borrador V{{number}} creado",
-  "draftDiscarded": "Borrador descartado"
+  "draftDiscarded": "Borrador descartado",
+  "restoreTitle": "Restaurar {{code}}",
+  "restoreHelp": "El elemento vuelve al borrador. Se archivó por el motivo que se indica abajo.",
+  "archiveRemark": "Observación"
 }

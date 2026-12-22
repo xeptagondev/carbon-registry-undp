@@ -184,5 +184,8 @@
   "saved": "Enregistré",
   "published": "V{{number}} publiée",
   "draftCreated": "Brouillon V{{number}} créé",
-  "draftDiscarded": "Brouillon abandonné"
+  "draftDiscarded": "Brouillon abandonné",
+  "restoreTitle": "Restaurer {{code}}",
+  "restoreHelp": "L’élément est remis dans le brouillon. Il a été archivé pour le motif ci-dessous.",
+  "archiveRemark": "Remarque"
 }

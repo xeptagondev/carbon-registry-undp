@@ -238,7 +238,9 @@ const ReviewDecisionDialog = ({
                       label={t(`riskProfileTemplate:${descriptionLabel}`)}
                       rules={required}
                     >
-                      <Input.TextArea rows={3} maxLength={2000} showCount />
+                      {/* Same caps as the editor and the server: 500 for an activity's description, 200
+                          for a risk, measure or indicator. */}
+                      <Input.TextArea rows={3} maxLength={isActivity ? 500 : 200} showCount />
                     </Form.Item>
 
                     {isRisk && (

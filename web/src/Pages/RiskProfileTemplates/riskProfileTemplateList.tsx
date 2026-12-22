@@ -311,6 +311,7 @@ const RiskProfileTemplateList = () => {
             columns={columns}
             className="common-table-class"
             rowKey="templateId"
+            scroll={{ x: "max-content" }}
             loading={loading}
             pagination={{
               current: currentPage,

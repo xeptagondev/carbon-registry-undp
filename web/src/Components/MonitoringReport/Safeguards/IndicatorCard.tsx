@@ -11,6 +11,7 @@ import { RiskIndicatorUnit } from '../../../Definitions/Enums/riskProfileTemplat
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
 import {
   clearDependents,
+  OTHER_ITEM_MAX_LENGTH,
   findProfileIndicator,
   indicatorsForRisk,
   isReadOnly,
@@ -183,7 +184,7 @@ const IndicatorCard = (props: IndicatorCardProps) => {
             },
           ]}
         >
-          <Input disabled={readOnly} />
+          <Input disabled={readOnly} maxLength={OTHER_ITEM_MAX_LENGTH} showCount />
         </Form.Item>
       )}
 

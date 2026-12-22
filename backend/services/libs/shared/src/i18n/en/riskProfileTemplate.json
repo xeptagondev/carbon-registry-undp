@@ -34,6 +34,7 @@
   "reviewEntryNotFound": "Review queue entry {} not found.",
   "reviewEntryNotPending": "This review queue entry has already been resolved.",
   "reviewRejectReasonRequired": "A reason is required when rejecting a submitted entry; it is shared with the submitter.",
+  "descriptionTooLong": "The description must be {} characters or fewer.",
   "reviewNeedsDraft": "Adding this entry needs an open draft of the {} template. Create one first.",
   "reviewTypeMismatch": "This entry was submitted as a {}, so it cannot be added as a {}.",
   "indicatorRubricRequired": "Review queue entry {} needs a type and scoring criteria before it can be added as an indicator.",

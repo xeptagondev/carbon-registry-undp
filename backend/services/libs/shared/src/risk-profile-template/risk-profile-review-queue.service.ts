@@ -18,6 +18,10 @@ import {
   RiskProfileReviewQueueQueryDto,
   RiskProfileReviewRejectDto,
 } from "../dto/risk.profile.review.queue.dto";
+import {
+  ACTIVITY_DESCRIPTION_MAX_LENGTH,
+  ITEM_DESCRIPTION_MAX_LENGTH,
+} from "../dto/risk.profile.item.write.dto";
 
 import { HelperService } from "../util/helpers.service";
 import { RiskProfileTemplateService } from "./risk-profile-template.service";
@@ -246,6 +250,17 @@ export class RiskProfileReviewQueueService {
     dto: RiskProfileReviewAddDto,
     user: User
   ): Promise<DataResponseDto> {
+    // The item DTOs are bypassed here (the services are called directly), so their per-kind
+    // description caps are applied by hand - otherwise a reviewed entry could land a
+    // description longer than the editor itself would ever accept.
+    const maxLength =
+      entry.itemType === RiskProfileItemType.ACTIVITY
+        ? ACTIVITY_DESCRIPTION_MAX_LENGTH
+        : ITEM_DESCRIPTION_MAX_LENGTH;
+    if ((dto.description ?? "").length > maxLength) {
+      throw this.err("descriptionTooLong", [maxLength], HttpStatus.BAD_REQUEST);
+    }
+
     const templateId = entry.templateId;
     const linkRisks = dto.linkToRiskCodes ?? entry.linkedToCodes ?? [];
 

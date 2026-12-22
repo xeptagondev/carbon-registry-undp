@@ -171,7 +171,9 @@ const SafeguardsScreening = (props: ValidationStepsProps) => {
                       listType="picture"
                       multiple={false}
                       maxCount={1}
-                      disabled={fromPdd || disableFields}
+                      // No `disabled` here: antd passes it to the list's action buttons too, which
+                      // blocks the download icon. The upload trigger below is already hidden when
+                      // the file is locked, and the remove icon is switched off in showUploadList.
                       showUploadList={{
                         showRemoveIcon: !fromPdd && !disableFields,
                         showDownloadIcon: true,

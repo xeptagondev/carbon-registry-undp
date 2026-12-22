@@ -14,6 +14,7 @@ import {
   atLeastOneWhenEditing,
   clearDependents,
   findProfileRisk,
+  OTHER_ITEM_MAX_LENGTH,
   isReadOnly,
   measuresForRisk,
   requiredWhenEditing,
@@ -256,7 +257,7 @@ const RiskCard = (props: RiskCardProps) => {
                     },
                   ]}
                 >
-                  <Input disabled={readOnly} />
+                  <Input disabled={readOnly} maxLength={OTHER_ITEM_MAX_LENGTH} showCount />
                 </Form.Item>
               )}
               {riskOther && (
@@ -277,7 +278,7 @@ const RiskCard = (props: RiskCardProps) => {
                     },
                   ]}
                 >
-                  <Input disabled={readOnly} />
+                  <Input disabled={readOnly} maxLength={OTHER_ITEM_MAX_LENGTH} showCount />
                 </Form.Item>
               )}
 

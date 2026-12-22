@@ -256,14 +256,26 @@ const AddEditItemDialog = ({
           rules={required}
           {...(kind !== "activity" ? duplicateProps : {})}
         >
-          <Input.TextArea
-            rows={3}
-            maxLength={2000}
-            showCount
-            placeholder={t(
-              `riskProfileTemplate:${descriptionPlaceholderKey[kind]}`
-            )}
-          />
+          {/* An activity's description holds the detail behind its name, so it keeps a text
+              area. For a risk, measure or indicator this field IS the item, read as one line
+              in every list and picker, so it is a single-line input like the activity name. */}
+          {kind === "activity" ? (
+            <Input.TextArea
+              rows={3}
+              maxLength={500}
+              showCount
+              placeholder={t(
+                `riskProfileTemplate:${descriptionPlaceholderKey[kind]}`
+              )}
+            />
+          ) : (
+            <Input
+              maxLength={200}
+              placeholder={t(
+                `riskProfileTemplate:${descriptionPlaceholderKey[kind]}`
+              )}
+            />
+          )}
         </Form.Item>
 
         {/* The same links the risk dialog edits, from the other end: a measure is attached

@@ -20,6 +20,9 @@ import {
   SesRegisterPayload,
   SesVerificationPayload,
 } from "../dto/project.safeguards.payload";
+import {
+  ITEM_DESCRIPTION_MAX_LENGTH,
+} from "../dto/risk.profile.item.write.dto";
 
 // Submit-time validation of the safeguards payload.
 //
@@ -64,6 +67,15 @@ export class ProjectSafeguardsValidator {
     }
   }
 
+  // Text a developer typed as "Other" is queued for the registry to add to the sector template,
+  // so it is held to the same caps as the template item it may become. Library rows carry the
+  // template's own wording and are not checked here.
+  private static assertMaxLength(value: unknown, max: number, label: string): void {
+    if (typeof value === "string" && value.trim().length > max) {
+      this.reject(`${label} must be ${max} characters or fewer.`);
+    }
+  }
+
   // Validates the Monitoring Report's register. Throws on the first problem found, naming the
   // risk by the number the developer sees on their own form rather than by array index.
   static validateRegister(payload: SesRegisterPayload | undefined | null): void {
@@ -87,6 +99,14 @@ export class ProjectSafeguardsValidator {
       this.assertRating(risk?.impact, `${where} impact`);
       this.assertRating(risk?.probability, `${where} probability`);
 
+      // A typed activity has no library code.
+      if (!risk?.profileActivityCode) {
+        this.assertMaxLength(risk?.activityText, ITEM_DESCRIPTION_MAX_LENGTH, `${where} activity`);
+      }
+      if (risk?.origin === SesItemOrigin.CUSTOM) {
+        this.assertMaxLength(risk?.statement, ITEM_DESCRIPTION_MAX_LENGTH, `${where} text`);
+      }
+
       if (risk?.sesStandards !== undefined && risk?.sesStandards !== null) {
         if (!Array.isArray(risk.sesStandards)) {
           this.reject(`${where} SES standards must be a list.`);
@@ -102,6 +122,9 @@ export class ProjectSafeguardsValidator {
         this.assertEnum(measure?.origin, SesItemOrigin, `${measureWhere} origin`);
         this.assertEnum(measure?.timing, MeasureTiming, `${measureWhere} timing`);
         this.assertEnum(measure?.status, MeasureStatus, `${measureWhere} status`);
+        if (measure?.origin === SesItemOrigin.CUSTOM) {
+          this.assertMaxLength(measure?.text, ITEM_DESCRIPTION_MAX_LENGTH, `${measureWhere} text`);
+        }
         this.validateEvidence(measure?.evidence, measureWhere);
       });
 
@@ -111,6 +134,13 @@ export class ProjectSafeguardsValidator {
         this.assertEnum(indicator?.origin, SesItemOrigin, `${indicatorWhere} origin`);
         this.assertEnum(indicator?.unit, RiskIndicatorUnit, `${indicatorWhere} unit`);
         this.assertEnum(indicator?.type, RiskIndicatorType, `${indicatorWhere} type`);
+        if (indicator?.origin === SesItemOrigin.CUSTOM) {
+          this.assertMaxLength(
+            indicator?.text,
+            ITEM_DESCRIPTION_MAX_LENGTH,
+            `${indicatorWhere} text`
+          );
+        }
         this.assertEnum(
           indicator?.selfRating,
           AssessmentRating,

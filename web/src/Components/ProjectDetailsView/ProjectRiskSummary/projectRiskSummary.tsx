@@ -171,7 +171,11 @@ const ProjectRiskSummary = ({ projectRefId }: { projectRefId?: string }) => {
             {hasVerification(record) ? (
               <Tag color="green">{t('safeguardsRegister:verified')}</Tag>
             ) : (
-              <Tag color="default">{t('safeguardsRegister:awaitingVerification')}</Tag>
+              // Only a version the certifier sent back was actually suspended. One that simply
+              // has no verification yet is still waiting its turn, and says nothing.
+              version.status === 'Returned' && (
+                <Tag color="default">{t('safeguardsRegister:awaitingVerification')}</Tag>
+              )
             )}
           </div>
         </div>

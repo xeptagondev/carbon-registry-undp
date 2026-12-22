@@ -147,6 +147,7 @@ function matches(row: any, where: any): boolean {
     // the comparison below is object-vs-scalar, which is false for every row - a batched
     // read would come back empty here while working against Postgres.
     if (v instanceof FindOperator) {
+      if (v.type === "isNull") return row[k] == null;
       if (v.type !== "in") {
         throw new Error(`FakeDb: unsupported find operator "${v.type}"`);
       }

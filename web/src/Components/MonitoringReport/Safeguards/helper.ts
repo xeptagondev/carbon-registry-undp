@@ -138,6 +138,10 @@ export const findProfileRisk = (profile: SafeguardsProfile | undefined, riskCode
 // Clears the fields that depended on a dropdown the user just changed. Paths are absolute
 // (form.setFieldValue has no notion of "relative to this Form.List row"). Snapshots are cleared
 // too: they describe the item that was picked before, not the one picked now.
+// Cap on text typed as "Other" - activity, risk, measure or indicator alike. It is queued for the registry to add to the sector template,
+// so it is held to that template's own limits (the server rejects anything longer).
+export const OTHER_ITEM_MAX_LENGTH = 200;
+
 export const clearDependents = (
   form: { setFieldValue: (path: (string | number)[], value: unknown) => void },
   base: (string | number)[],

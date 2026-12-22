@@ -252,11 +252,13 @@ const RiskProfileView = () => {
               t('safeguardsRegister:verificationStatus'),
               verified ? (
                 <Tag color="green">{t('safeguardsRegister:verified')}</Tag>
-              ) : (
-                // Not the same as a certifier finding nothing wrong: nobody has looked yet,
-                // and every verdict field below is empty for that reason rather than by
-                // anyone's judgement.
+              ) : selectedVersion?.status === 'Returned' ? (
+                // Suspended only when the certifier sent this version back. Otherwise nobody
+                // has looked yet and the verdict fields below are empty for that reason, so
+                // there is nothing to flag.
                 <Tag color="default">{t('safeguardsRegister:awaitingVerification')}</Tag>
+              ) : (
+                <span className="muted">—</span>
               )
             )}
           </Row>
