@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { EntityManager, Repository } from "typeorm";
+import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { RiskProfileTemplate } from "../entities/risk.profile.template.entity";
 import { RiskProfileTemplateVersion } from "../entities/risk.profile.template.version.entity";
@@ -356,6 +356,16 @@ export class RiskProfileTemplateService {
       template.updatedTime = now;
       template.updatedBy = actor;
       const savedTemplate = await manager.save(RiskProfileTemplate, template);
+
+      // "Other" entries raised while this sector had no template were queued with a null
+      // templateId so they were not lost. Nothing else ever claims them, and the Review Queue
+      // reads by templateId, so hand them to the new template here or the registry never sees
+      // them. Same transaction: the template and its inherited queue commit together.
+      await manager.update(
+        RiskProfileReviewQueueEntry,
+        { sector: dto.sector, templateId: IsNull() },
+        { templateId: savedTemplate.templateId }
+      );
 
       const version = new RiskProfileTemplateVersion();
       version.templateId = savedTemplate.templateId;

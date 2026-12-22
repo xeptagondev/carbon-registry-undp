@@ -291,6 +291,27 @@ describe("create", () => {
     expect(row(RiskProfileTemplateVersion).status).toBe(RiskProfileVersionStatus.DRAFT);
   });
 
+  it("gives the new template the Other entries queued while its sector had none", async () => {
+    const orphan = (entryId: string, sector: ProjectSectorEnum) =>
+      db.rows(RiskProfileReviewQueueEntry).push({
+        entryId,
+        sector,
+        templateId: null,
+        status: RiskProfileReviewStatus.PENDING,
+        submittedText: "typed",
+      });
+    orphan("e-agri", ProjectSectorEnum.AGRICULTURE);
+    orphan("e-energy", ProjectSectorEnum.ENERGY);
+
+    const res = await service.create({ sector: ProjectSectorEnum.AGRICULTURE }, dnaAdmin);
+
+    expect(row(RiskProfileReviewQueueEntry, { entryId: "e-agri" }).templateId).toBe(
+      res.data.templateId
+    );
+    // Another sector's orphan waits for its own template.
+    expect(row(RiskProfileReviewQueueEntry, { entryId: "e-energy" }).templateId).toBeNull();
+  });
+
   it("refuses a second template for the same sector", async () => {
     seedTemplate();
     await expect(

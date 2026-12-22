@@ -184,5 +184,8 @@
   "saved": "Saved",
   "published": "Published V{{number}}",
   "draftCreated": "Draft V{{number}} created",
-  "draftDiscarded": "Draft discarded"
+  "draftDiscarded": "Draft discarded",
+  "restoreTitle": "Restore {{code}}",
+  "restoreHelp": "This puts the item back into the draft. It was archived for the reason below.",
+  "archiveRemark": "Remark"
 }

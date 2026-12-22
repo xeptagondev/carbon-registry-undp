@@ -10,7 +10,13 @@ import {
   OTHER_OPTION,
 } from '../../../Definitions/Enums/projectSafeguards';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
-import { clearDependents, isReadOnly, measuresForRisk, requiredWhenEditing } from './helper';
+import {
+  clearDependents,
+  isReadOnly,
+  measuresForRisk,
+  OTHER_ITEM_MAX_LENGTH,
+  requiredWhenEditing,
+} from './helper';
 
 interface MeasureCardProps {
   t: TFunction<string[], undefined, string[]>;
@@ -137,7 +143,7 @@ const MeasureCard = (props: MeasureCardProps) => {
             },
           ]}
         >
-          <Input disabled={readOnly} />
+          <Input disabled={readOnly} maxLength={OTHER_ITEM_MAX_LENGTH} showCount />
         </Form.Item>
       )}
 

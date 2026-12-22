@@ -38,14 +38,12 @@ import {
 import { RiskProfileOptions } from "../Interfaces/riskProfileTemplate.interface";
 import AddEditItemDialog from "../Dialogs/addEditItem";
 import ArchiveItemDialog from "../Dialogs/archiveItem";
+import RestoreItemDialog from "../Dialogs/restoreItem";
 
 interface ItemTabProps {
   kind: RiskProfileItemKind;
   versionId?: string;
   templateId?: string;
-  // The template's sector. Shown on the Activities tab; one template per sector, so it is
-  // a property of the template rather than of the row.
-  sector?: string;
   // True only when the version in view is the open draft. Everything else is a read.
   editable: boolean;
   options: RiskProfileOptions | null;
@@ -62,14 +60,13 @@ const ItemTab = ({
   kind,
   versionId,
   templateId,
-  sector,
   editable,
   options,
   refreshToken,
   onChanged,
 }: ItemTabProps) => {
   const { t } = useTranslation(["common", "riskProfileTemplate"]);
-  const { post, put } = useConnection();
+  const { post } = useConnection();
 
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<any[]>([]);
@@ -99,6 +96,7 @@ const ItemTab = ({
   const [editing, setEditing] = useState<any | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [archiving, setArchiving] = useState<any | null>(null);
+  const [restoring, setRestoring] = useState<any | null>(null);
 
   const fail = useCallback(
     (error: unknown, fallbackKey: string) => {
@@ -231,15 +229,6 @@ const ItemTab = ({
     setSesFilter(undefined);
   }, [versionId, kind]);
 
-  const unarchive = async (row: any) => {
-    try {
-      await put(API_PATHS.RPT_ITEM_UNARCHIVE, { id: row.id, kind });
-      message.success(t("riskProfileTemplate:saved"));
-      await onChanged();
-    } catch (error) {
-      fail(error, "saveFailed");
-    }
-  };
 
   // The three-dot row menu, as Popover + List with the global `.action-menu` styling -
   // the same interaction as User and Company management. This codebase does not use antd
@@ -254,7 +243,7 @@ const ItemTab = ({
         actions.push({
           text: t("riskProfileTemplate:unarchive"),
           icon: <UndoOutlined />,
-          click: () => unarchive(row),
+          click: () => setRestoring(row),
         });
       } else {
         actions.push({
@@ -322,16 +311,21 @@ const ItemTab = ({
     render: (text: string, row: any) => (
       <Space>
         {kind === "activity" ? (
-          <Tooltip title={row.description}>
+          <Tooltip
+            title={row.description}
+            // antd caps a tooltip at 250px, which wraps a full description into a tall narrow
+            // strip; give it room to read.
+            overlayStyle={{ maxWidth: 520 }}
+            overlayInnerStyle={{ width: "max-content", maxWidth: 520 }}
+          >
             <span>{text}</span>
           </Tooltip>
         ) : (
           <span>{text}</span>
         )}
         {row.status === RiskProfileItemStatus.ARCHIVED && (
-          <Tooltip title={row.archiveReason}>
-            <Tag className="archived-tag">{t("riskProfileTemplate:archived")}</Tag>
-          </Tooltip>
+          // The reason is shown in the restore confirmation, not on hover.
+          <Tag className="archived-tag">{t("riskProfileTemplate:archived")}</Tag>
         )}
       </Space>
     ),
@@ -393,15 +387,6 @@ const ItemTab = ({
 
   const perKindColumns: Record<string, any[]> = {
     activity: [
-      {
-        // One template per sector, so this is constant down the column. It is here
-        // because the tab is read on its own as "the activities of the X sector", and the
-        // sector is the thing that makes an activity list mean anything.
-        title: t("riskProfileTemplate:columnSector"),
-        key: "sector",
-        width: 160,
-        render: () => sector ?? <span className="muted">—</span>,
-      },
       {
         title: t("riskProfileTemplate:columnRiskCount"),
         key: "riskCount",
@@ -692,6 +677,16 @@ const ItemTab = ({
         onSaved={async () => {
           setDialogOpen(false);
           setEditing(null);
+          await onChanged();
+        }}
+      />
+
+      <RestoreItemDialog
+        item={restoring}
+        kind={kind}
+        onCancel={() => setRestoring(null)}
+        onRestored={async () => {
+          setRestoring(null);
           await onChanged();
         }}
       />

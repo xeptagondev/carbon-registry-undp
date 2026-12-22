@@ -27,6 +27,13 @@ import { RiskIndicatorType, RiskIndicatorUnit } from "../enum/risk.indicator.enu
 // edited" structural rather than a rule every endpoint has to remember. A client cannot
 // aim a write at a published version because it has no way to name one.
 //
+// Description caps, mirrored in the editor dialog (addEditItem.tsx). An activity's description
+// is the detail behind its short name; a risk, measure or indicator IS its description, read
+// as one line in every list and picker, so it is held shorter. Declared per kind below rather
+// than on the shared bases, which keep only the rules every kind shares.
+export const ACTIVITY_DESCRIPTION_MAX_LENGTH = 500;
+export const ITEM_DESCRIPTION_MAX_LENGTH = 200;
+
 // No DTO here carries `code`. Codes are allocated server-side from the template's
 // per-kind high-water mark and are never rewritten, so that R02 in V7 is still R02 in V8.
 
@@ -39,7 +46,6 @@ class RiskProfileItemCreateBase {
   @ApiProperty()
   @IsNotEmpty()
   @IsString()
-  @MaxLength(2000)
   description: string;
 
   @ApiPropertyOptional()
@@ -58,7 +64,6 @@ class RiskProfileItemUpdateBase {
   @ApiProperty()
   @IsNotEmpty()
   @IsString()
-  @MaxLength(2000)
   description: string;
 
   @ApiPropertyOptional()
@@ -71,10 +76,14 @@ class RiskProfileItemUpdateBase {
 // ----------------------------------------------------------------- activity
 
 // An activity is the one kind carrying a short `name` beside its description: it is what
-// every list and picker shows, so it is capped far shorter than the 2000-char description.
+// every list and picker shows, so it is capped shorter than its description.
 // The field lives here rather than on the shared base so the measure DTOs below - which are
 // otherwise the same shape - do not silently inherit it.
 export class RiskProfileActivityCreateDto extends RiskProfileItemCreateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ACTIVITY_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ example: "Project preparation" })
   @IsNotEmpty()
   @IsString()
@@ -83,6 +92,10 @@ export class RiskProfileActivityCreateDto extends RiskProfileItemCreateBase {
 }
 
 export class RiskProfileActivityUpdateDto extends RiskProfileItemUpdateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ACTIVITY_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ example: "Project preparation" })
   @IsNotEmpty()
   @IsString()
@@ -96,6 +109,10 @@ export class RiskProfileActivityUpdateDto extends RiskProfileItemUpdateBase {
 // data the risk dialog edits from the other side. Omitted on update means "leave the
 // links alone"; an empty array means "detach it from every risk".
 export class RiskProfileMeasureCreateDto extends RiskProfileItemCreateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   // Risks this measure is attached to.
   @ApiPropertyOptional({ example: ["R01", "R03"] })
   @IsOptional()
@@ -105,6 +122,10 @@ export class RiskProfileMeasureCreateDto extends RiskProfileItemCreateBase {
   riskCodes?: string[];
 }
 export class RiskProfileMeasureUpdateDto extends RiskProfileItemUpdateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   // Risks this measure is attached to; omitted leaves the links alone.
   @ApiPropertyOptional({ example: ["R01", "R03"] })
   @IsOptional()
@@ -120,6 +141,10 @@ export class RiskProfileMeasureUpdateDto extends RiskProfileItemUpdateBase {
 // referenced by code within the same version, and both are checked against the draft's
 // own rows before the write lands.
 export class RiskProfileRiskCreateDto extends RiskProfileItemCreateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ example: "A1" })
   @IsNotEmpty()
   @IsString()
@@ -150,6 +175,10 @@ export class RiskProfileRiskCreateDto extends RiskProfileItemCreateBase {
 }
 
 export class RiskProfileRiskUpdateDto extends RiskProfileItemUpdateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ example: "A1" })
   @IsNotEmpty()
   @IsString()
@@ -237,6 +266,10 @@ export class RiskProfileIndicatorCriteriaDto {
 // `target` is deliberately free text, not a number: real templates carry "100%", "Zero",
 // and "Set by project" alongside numeric targets.
 export class RiskProfileIndicatorCreateDto extends RiskProfileItemCreateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ enum: RiskIndicatorUnit })
   @IsNotEmpty()
   @IsEnum(RiskIndicatorUnit)
@@ -289,6 +322,10 @@ export class RiskProfileIndicatorCreateDto extends RiskProfileItemCreateBase {
 }
 
 export class RiskProfileIndicatorUpdateDto extends RiskProfileItemUpdateBase {
+  // Redeclared only to add the cap; the base rules (required, string) still apply.
+  @MaxLength(ITEM_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
   @ApiProperty({ enum: RiskIndicatorUnit })
   @IsNotEmpty()
   @IsEnum(RiskIndicatorUnit)

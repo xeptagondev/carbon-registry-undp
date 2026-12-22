@@ -316,7 +316,6 @@ const RiskProfileTemplateEditor = () => {
                     kind={tab.key as any}
                     versionId={viewing?.versionId}
                     templateId={templateId}
-                    sector={template?.sector}
                     editable={isEditingDraft}
                     options={options}
                     refreshToken={refreshToken}
