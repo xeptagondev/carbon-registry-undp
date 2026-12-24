@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ConfigService } from "@nestjs/config";
 import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
 import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
@@ -22,7 +23,8 @@ import { SLCFCertificateType } from "@app/shared/enum/certificate.type.enum";
 @ApiBearerAuth()
 export class SettingsController {
   constructor(
-    private readonly configurationSettingsService: ConfigurationSettingsService
+    private readonly configurationSettingsService: ConfigurationSettingsService,
+    private readonly configService: ConfigService
   ) {}
 
   @UseGuards(
@@ -35,6 +37,19 @@ export class SettingsController {
       settings.id,
       settings.settingValue
     );
+  }
+
+  // Which optional modules this deployment runs, for the web to show or hide them. Public on
+  // purpose: it carries only non-sensitive booleans and the UI may need it before a session
+  // exists. Env-driven today (configuration.ts `features`).
+  @Get("features")
+  getFeatures() {
+    return {
+      safeguardsEnabled: this.configService.get<boolean>(
+        "features.safeguardsEnabled",
+        true
+      ),
+    };
   }
 
   @UseGuards(JwtAuthGuard)

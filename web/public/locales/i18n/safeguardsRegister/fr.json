@@ -5,6 +5,7 @@
   "screeningDocumentOptional": "Document de présélection (facultatif)",
   "noScreeningDocument": "Aucun document de présélection",
   "carriedFromPdd": "Repris de la présélection des sauvegardes du DDP",
+  "carriedFromValidation": "Repris de la présélection des sauvegardes du rapport de validation",
   "select": "Veuillez sélectionner",
   "other": "Autre (absent du profil)",
   "suggested": "suggéré",

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Query, Request, UseGuards } from "@nestjs/
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
 import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
+import { SafeguardsEnabledGuard } from "@app/shared/auth/guards/safeguards-enabled.guard";
 import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
 import { ProjectSesRecord } from "@app/shared/entities/project.ses.record.entity";
@@ -14,6 +15,8 @@ import { ProjectSesRegisterQueryDto } from "@app/shared/dto/project.ses.register
 // in the register that no report accounts for.
 @ApiTags("ProjectSafeguards")
 @ApiBearerAuth()
+// 404 for the whole controller when the Safeguards module is off (SAFEGUARDS_ENABLED=false).
+@UseGuards(SafeguardsEnabledGuard)
 @Controller("projectSafeguards")
 export class ProjectSafeguardsController {
   constructor(private readonly queryService: ProjectSafeguardsQueryService) {}

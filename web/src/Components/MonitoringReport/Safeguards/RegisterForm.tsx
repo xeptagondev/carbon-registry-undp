@@ -3,6 +3,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { TFunction } from 'i18next';
 
 import { OVERALL_RISK_CATEGORY_OPTIONS } from '../../../Definitions/Enums/overallRiskCategory';
+import { SesRiskCategorySource } from '../../../Definitions/Enums/projectSafeguards';
 import { SafeguardsFormMode, SafeguardsProfile } from './interface';
 import { isReadOnly, requiredWhenEditing } from './helper';
 import RiskCard from './RiskCard';
@@ -16,9 +17,10 @@ interface SafeguardsRegisterFormProps {
   // The monitoring report under review carried no register - see below.
   notApplicable?: boolean;
   profile?: SafeguardsProfile;
-  // True when the project's PDD carried a screening, so the category and document are
-  // carry-overs rather than the developer's to choose.
-  pddScreeningAvailable?: boolean;
+  // Where the category and screening document were carried over from: the Validation Report
+  // when the certifier recorded one, else the PDD. Absent (or Developer) when neither screened
+  // the project, so the category is the developer's to choose.
+  carriedCategorySource?: SesRiskCategorySource;
   // "V1.1" on a saved record, or the label this submission will take.
   versionLabel?: string;
   // Forces a re-read of the form's values, so the cards can react to a changed picker.
@@ -60,7 +62,7 @@ const SafeguardsRegisterForm = (props: SafeguardsRegisterFormProps) => {
     mode,
     notApplicable,
     profile,
-    pddScreeningAvailable,
+    carriedCategorySource,
     onValuesChanged,
     formValues,
   } = props;
@@ -68,10 +70,16 @@ const SafeguardsRegisterForm = (props: SafeguardsRegisterFormProps) => {
   // A legacy report has no register to show, but it still has a project behind it: the sector
   // renders, the rest stays blank rather than being hidden.
   const readOnly = isReadOnly(mode, notApplicable);
-  // The PDD's category is the developer's to choose unless a screening actually came through.
+  // The category is the developer's to choose unless a screening actually came through.
   // Defaulting to editable fails toward capturing the data rather than toward a read-only empty
   // field nobody can complete - the same call the Validation Report's step makes.
-  const fromPdd = pddScreeningAvailable === true;
+  const carried =
+    carriedCategorySource === SesRiskCategorySource.VALIDATION ||
+    carriedCategorySource === SesRiskCategorySource.PDD;
+  const carriedHint =
+    carriedCategorySource === SesRiskCategorySource.VALIDATION
+      ? `${t('safeguardsRegister:carriedFromValidation')}`
+      : `${t('safeguardsRegister:carriedFromPdd')}`;
   const risks = formValues?.risks ?? [];
 
   return (
@@ -104,18 +112,16 @@ const SafeguardsRegisterForm = (props: SafeguardsRegisterFormProps) => {
               readOnly,
               `${t('safeguardsRegister:overallRiskCategory')} ${t('isRequired')}`
             )}
-            extra={
-              fromPdd && !readOnly
-                ? `${t('safeguardsRegister:carriedFromPdd')}`
-                : undefined
-            }
+            extra={carried && !readOnly ? carriedHint : undefined}
           >
-            {/* Disabled when the PDD screened it - the project's category is not re-decided
-                every monitoring period. Where the PDD predates safeguards screening there is
-                nothing to carry over, so the developer picks. */}
+            {/* Disabled when it was carried over - the project's category is not re-decided
+                every monitoring period. The Validation Report's category wins, because the
+                certifier may have changed the developer's PDD value; the PDD's is the fallback.
+                Where neither screened the project there is nothing to carry over, so the
+                developer picks. */}
             <Select
               placeholder={`${t('safeguardsRegister:select')}`}
-              disabled={readOnly || fromPdd}
+              disabled={readOnly || carried}
               allowClear
             >
               {OVERALL_RISK_CATEGORY_OPTIONS.map((option) => (
@@ -128,9 +134,9 @@ const SafeguardsRegisterForm = (props: SafeguardsRegisterFormProps) => {
         </Col>
         <Col xl={8} md={24}>
           {/* The document is named here, not uploaded or re-uploaded: it was filed with the
-              PDD's screening and this step only carries it over. Optional by requirement, so
-              no asterisk and no rule - a project whose PDD predates the safeguards section has
-              nothing to carry over and must still be able to submit. */}
+              Validation Report's (or the PDD's) screening and this step only carries it over.
+              Optional by requirement, so no asterisk and no rule - a project screened by neither
+              has nothing to carry over and must still be able to submit. */}
           <Form.Item
             label={`${t('safeguardsRegister:screeningDocumentOptional')}`}
             name="screeningDocument"

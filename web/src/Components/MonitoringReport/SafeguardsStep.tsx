@@ -10,7 +10,8 @@ import { SesRiskCategorySource } from '../../Definitions/Enums/projectSafeguards
 
 interface SafeguardsStepProps extends CustomStepsProps {
   profile?: SafeguardsProfile;
-  pddScreeningAvailable?: boolean;
+  // Validation or Pdd when the category was carried over; undefined when the developer picks.
+  carriedCategorySource?: SesRiskCategorySource;
   versionLabel?: string;
   // Set when this monitoring report predates the safeguards step, so the register renders as a
   // notice rather than as an unsatisfiable form - see SafeguardsRegisterForm.
@@ -19,9 +20,10 @@ interface SafeguardsStepProps extends CustomStepsProps {
 
 // Step 06 of the Monitoring Report: the period's safeguards risk register.
 //
-// The sector, the overall risk category and the screening document are carried over from the
-// PDD rather than re-asked; the register itself - risks, the measures managing them, and the
-// indicators and evidence behind each reported value - is what this step collects.
+// The sector, the overall risk category and the screening document are carried over rather than
+// re-asked - the category and document from the Validation Report, falling back to the PDD.
+// The register itself - risks, the measures managing them, and the indicators and evidence
+// behind each reported value - is what this step collects.
 //
 // Submitting with no risks is allowed, behind a confirmation. A project in a sector whose
 // library has not been published yet would otherwise be blocked outright, and a record with
@@ -36,7 +38,7 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
     handleValuesUpdate,
     disableFields,
     profile,
-    pddScreeningAvailable,
+    carriedCategorySource,
     versionLabel,
     notApplicable,
   } = props;
@@ -56,10 +58,9 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
     handleValuesUpdate({
       safeguards: mapFieldsToPayload(values, profile, {
         // Which source the category came from, so the register can tell a carried-over category
-        // from one the developer typed because their PDD predates the screening step.
-        riskCategorySource: pddScreeningAvailable
-          ? SesRiskCategorySource.PDD
-          : SesRiskCategorySource.DEVELOPER,
+        // from one the developer typed because neither the Validation Report nor the PDD
+        // screened the project.
+        riskCategorySource: carriedCategorySource ?? SesRiskCategorySource.DEVELOPER,
       }),
     });
   };
@@ -103,7 +104,7 @@ const SafeguardsStep = (props: SafeguardsStepProps) => {
                 mode={mode}
                 notApplicable={notApplicable}
                 profile={profile}
-                pddScreeningAvailable={pddScreeningAvailable}
+                carriedCategorySource={carriedCategorySource}
                 versionLabel={versionLabel}
                 onValuesChanged={onValuesChanged}
                 // Read fresh on every render so the cards see the current picker values. The

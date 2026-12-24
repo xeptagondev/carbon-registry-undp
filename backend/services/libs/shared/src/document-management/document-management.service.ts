@@ -52,6 +52,8 @@ import { ActivityVintageCreditsArrayDto } from "../dto/activty.vintage.credits.a
 import { SECTOR_TO_SCOPES_MAP } from "../constants/inf.sector.sectoralScope.mapping.const";
 import { CompanyState } from "../enum/company.state.enum";
 import { CadTrustSyncEnqueueService } from "../cadtrust-sync/cadtrust-sync.enqueue.service";
+import { ConfigService } from "@nestjs/config";
+import { assertSafeguardsPayloadAllowed } from "./safeguards-payload.check";
 
 @Injectable()
 export class DocumentManagementService {
@@ -80,10 +82,18 @@ export class DocumentManagementService {
     private readonly noObjectionLetterGenerateService: NoObjectionLetterGenerateService,
     private readonly cadTrustSyncEnqueue: CadTrustSyncEnqueueService,
     private readonly projectSafeguardsService: ProjectSafeguardsService,
-    private readonly projectSafeguardsQueryService: ProjectSafeguardsQueryService
+    private readonly projectSafeguardsQueryService: ProjectSafeguardsQueryService,
+    private readonly configService: ConfigService
   ) {}
 
   async addDocument(addDocumentDto: BaseDocumentDto, user: User) {
+    // Before anything is allocated (an INF takes a project ref from the counter): a document
+    // carrying safeguards data while the module is off is refused outright, never stored.
+    assertSafeguardsPayloadAllowed(
+      addDocumentDto?.data,
+      this.configService.get<boolean>("features.safeguardsEnabled", true)
+    );
+
     try {
       let project: ProjectEntity;
       let projectRefId: string;

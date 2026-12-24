@@ -35,12 +35,26 @@ import { INF_SECTORAL_SCOPE } from '../AddNewProgramme/ProgrammeCreationComponen
 import { toMoment } from '../../Utils/convertTime';
 import { safeClone } from '../../Utils/deepCopy';
 import { defaultTimeout } from '../../Definitions/Constants/defaultTimeout';
+import { useSettingsContext } from '../../Context/SettingsContext/settingsContext';
+import {
+  nextVisibleStep,
+  prevVisibleStep,
+  stepCountLabel,
+  toVisibleStep,
+  visibleSteps,
+  withoutSafeguardsData,
+} from '../../Utils/optionalSteps';
+
+// Logical index of the Safeguards Screening step; hidden when SAFEGUARDS_ENABLED=false.
+const SAFEGUARDS_STEP = 6;
 
 const CMA_STEPS = {};
 
 const StepperComponent = (props: any) => {
   const { t, selectedVersion, handleDocumentStatus } = props;
   const [current, setCurrent] = useState(0);
+  const { safeguardsEnabled, refreshFeatures } = useSettingsContext();
+  const hiddenSteps = safeguardsEnabled ? [] : [SAFEGUARDS_STEP];
   const [documentId, setDocumentId] = useState<string>();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -114,12 +128,12 @@ const StepperComponent = (props: any) => {
         country: country,
       });
     }
-    setCurrent(current + 1);
+    setCurrent(nextVisibleStep(current, hiddenSteps));
     scrollToDiv();
   };
 
   const prev = () => {
-    setCurrent(current - 1);
+    setCurrent(prevVisibleStep(current, hiddenSteps));
     scrollToDiv();
   };
 
@@ -270,7 +284,13 @@ const StepperComponent = (props: any) => {
 
     try {
       setLoading(true);
-      const res = await post(API_PATHS.ADD_DOCUMENT, tempValues);
+      // Re-read the module flag right before sending: a page that loaded on the 'on'
+      // fallback must not send safeguards data to a backend that has the module off.
+      const { safeguardsEnabled: safeguardsOn } = await refreshFeatures();
+      const res = await post(
+        API_PATHS.ADD_DOCUMENT,
+        withoutSafeguardsData(tempValues, safeguardsOn)
+      );
       if (res?.statusText === 'SUCCESS') {
         message.open({
           type: 'success',
@@ -463,7 +483,7 @@ const StepperComponent = (props: any) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">07</div>
+          <div className="step-count">{stepCountLabel(7, 7, hiddenSteps)}</div>
           <div className="title">{t('PDD:form07Title')}</div>
         </div>
       ),
@@ -482,7 +502,7 @@ const StepperComponent = (props: any) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">08</div>
+          <div className="step-count">{stepCountLabel(8, 8, hiddenSteps)}</div>
           <div className="title">{t('PDD:form08Title')}</div>
         </div>
       ),
@@ -511,8 +531,8 @@ const StepperComponent = (props: any) => {
       <Steps
         progressDot
         direction="vertical"
-        current={current}
-        items={steps.map((step) => ({
+        current={toVisibleStep(current, hiddenSteps)}
+        items={visibleSteps(steps, hiddenSteps).map((step) => ({
           title: step.title,
           description: step.description,
         }))}

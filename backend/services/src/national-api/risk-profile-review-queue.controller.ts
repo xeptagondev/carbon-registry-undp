@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
 import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
+import { SafeguardsEnabledGuard } from "@app/shared/auth/guards/safeguards-enabled.guard";
 import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
 import { RiskProfileReviewQueueEntry } from "@app/shared/entities/risk.profile.review.queue.entry.entity";
@@ -32,6 +33,8 @@ import {
 // report-submit transaction. In step 1 the queue is read-and-decide only, and stays empty.
 @ApiTags("Risk Profile Review Queue")
 @ApiBearerAuth()
+// 404 for the whole controller when the Safeguards module is off (SAFEGUARDS_ENABLED=false).
+@UseGuards(SafeguardsEnabledGuard)
 @Controller("riskProfileReviewQueue")
 export class RiskProfileReviewQueueController {
   constructor(private readonly reviewQueueService: RiskProfileReviewQueueService) {}

@@ -5,6 +5,7 @@
   "screeningDocumentOptional": "Screening Document",
   "noScreeningDocument": "No screening document",
   "carriedFromPdd": "Carried over from the PDD's safeguards screening",
+  "carriedFromValidation": "Carried over from the validation report's safeguards screening",
   "select": "Please select",
   "other": "Other (not in the profile)",
   "suggested": "suggested",

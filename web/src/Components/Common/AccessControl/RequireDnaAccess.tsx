@@ -1,4 +1,7 @@
 import { Result } from "antd";
+import { Navigate } from "react-router-dom";
+import { useSettingsContext } from "../../../Context/SettingsContext/settingsContext";
+import { Loading } from "../../Loading/loading";
 import { useArticle6Permissions } from "../hooks/useArticle6Permissions";
 import { useUserContext } from "../../../Context/UserInformationContext/userInformationContext";
 import { CompanyRole } from "../../../Definitions/Enums/company.role.enum";
@@ -72,5 +75,18 @@ export const RequireSafeguardsAccess: React.FC<{ children: React.ReactNode }> = 
       />
     );
   }
+  return <>{children}</>;
+};
+
+// The Safeguards module can be switched off per deployment (SAFEGUARDS_ENABLED=false). The
+// sider hides its menu then; this catches someone typing a /safeguards URL directly, sending
+// them to the dashboard instead of a page whose every call would 404. Waits for the flag so a
+// deep link is not bounced while it loads.
+export const RequireSafeguardsEnabled: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const { safeguardsEnabled, featuresLoaded } = useSettingsContext();
+  if (!featuresLoaded) return <Loading />;
+  if (!safeguardsEnabled) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };

@@ -33,16 +33,31 @@ import { INF_SECTORAL_SCOPE } from "../AddNewProgramme/ProgrammeCreationComponen
 import { safeClone } from "../../Utils/deepCopy";
 import { defaultTimeout } from "../../Definitions/Constants/defaultTimeout";
 import { SafeguardsProfile } from "./Safeguards/interface";
+import { SesRiskCategorySource } from "../../Definitions/Enums/projectSafeguards";
 import {
   hasSafeguardsScreening,
   mapRegisterToFields,
   toSectorLabel,
 } from "./Safeguards/helper";
+import { useSettingsContext } from "../../Context/SettingsContext/settingsContext";
+import {
+  nextVisibleStep,
+  prevVisibleStep,
+  stepCountLabel,
+  toVisibleStep,
+  visibleSteps,
+  withoutSafeguardsData,
+} from "../../Utils/optionalSteps";
+
+// Logical index of the Safeguards step; hidden when SAFEGUARDS_ENABLED=false.
+const SAFEGUARDS_STEP = 6;
 
 const StepperComponent = (props: CustomStepsProps) => {
   const navigate = useNavigate();
   const { translator, t } = props;
   const [current, setCurrent] = useState(0);
+  const { safeguardsEnabled, refreshFeatures } = useSettingsContext();
+  const hiddenSteps = safeguardsEnabled ? [] : [SAFEGUARDS_STEP];
  
   const { post, get } = useConnection();
   const { id } = useParams();
@@ -50,11 +65,13 @@ const StepperComponent = (props: CustomStepsProps) => {
 
   const [maxNetGHGReduction, setMaxNetGHGReduction] = useState<number>();
 
-  // The sector's published risk profile, and whether the PDD screened the project. Both decide
-  // how the safeguards step renders: no profile means free-text pickers and a "create your own"
-  // banner, and no PDD screening means the overall risk category is the developer's to choose.
+  // The sector's published risk profile, and where the overall risk category was carried over
+  // from. Both decide how the safeguards step renders: no profile means free-text pickers and a
+  // "create your own" banner, and no carried category means it is the developer's to choose.
   const [safeguardsProfile, setSafeguardsProfile] = useState<SafeguardsProfile | undefined>();
-  const [pddScreeningAvailable, setPddScreeningAvailable] = useState<boolean>(false);
+  const [carriedCategorySource, setCarriedCategorySource] = useState<
+    SesRiskCategorySource | undefined
+  >();
   // True when this report has no register at all - a monitoring report filed before this
   // feature. The step then renders a notice and leaves NEXT open, because the stepper has no
   // clickable steps and an unsatisfiable one is a report that can never be submitted.
@@ -110,12 +127,12 @@ const StepperComponent = (props: CustomStepsProps) => {
   };
 
   const next = () => {
-    setCurrent(current + 1);
+    setCurrent(nextVisibleStep(current, hiddenSteps));
     scrollToDiv();
   };
 
   const prev = () => {
-    setCurrent(current - 1);
+    setCurrent(prevVisibleStep(current, hiddenSteps));
     scrollToDiv();
   };
 
@@ -123,7 +140,7 @@ const StepperComponent = (props: CustomStepsProps) => {
   // profileAvailable: false rather than failing - that is the "no template to load, create your
   // own" case, and a developer there must still be able to fill the step in by hand.
   const fetchSafeguardsProfile = async (sector?: string) => {
-    if (!sector) return;
+    if (!sector || !safeguardsEnabled) return;
     try {
       const response = await get(API_PATHS.RPT_ACTIVE_PROFILE(sector));
       if (response?.data) {
@@ -175,7 +192,8 @@ const StepperComponent = (props: CustomStepsProps) => {
   // that is simply absent - a report filed before this feature - renders as the project's
   // sector over an empty register.
   const loadSafeguardsRecord = async (documentRefId: any, savedSector?: string) => {
-    if (!documentRefId) return;
+    // Module off: the step is hidden, so there is nothing to restore into it.
+    if (!documentRefId || !safeguardsEnabled) return;
     try {
       const response = await get(API_PATHS.PROJECT_SES_RECORD(documentRefId));
       const record = response?.data;
@@ -185,7 +203,12 @@ const StepperComponent = (props: CustomStepsProps) => {
       }
       safeguardsForm.setFieldsValue(mapRegisterToFields(record));
       setSafeguardsVersionLabel(record?.versionLabel);
-      setPddScreeningAvailable(record?.riskCategorySource === "Pdd");
+      setCarriedCategorySource(
+        record?.riskCategorySource === SesRiskCategorySource.VALIDATION ||
+          record?.riskCategorySource === SesRiskCategorySource.PDD
+          ? record.riskCategorySource
+          : undefined
+      );
       await fetchSafeguardsProfile(record?.sector ?? savedSector);
     } catch (error) {
       console.log("Error fetching safeguards register", error);
@@ -254,20 +277,40 @@ const StepperComponent = (props: CustomStepsProps) => {
     }
 
     // Deliberately OUTSIDE the three-way guard below. The safeguards step only needs the
-    // programme and the PDD: a project whose Validation Report has not been filed, or whose
+    // programme and a screening: a project whose Validation Report has not been filed, or whose
     // fetch failed, would otherwise get an empty sector and category on a step that cannot
     // collect them itself - the sector is read-only by design.
     if (programmeData) {
+      // The category is recorded in the PDD, then confirmed or changed by the certifier in the
+      // Validation Report. The certifier's value is the one the project carries into
+      // monitoring, so the Validation Report wins; the PDD is the fallback for a validation
+      // filed without a screening (or not reachable). Neither: the developer picks.
+      const validationScreening = validationData?.safeguardsScreening;
       const pddScreening = pddData?.data?.safeguardsScreening;
-      const screened = hasSafeguardsScreening(pddScreening);
-      setPddScreeningAvailable(screened);
+      const validationCategory = validationScreening?.overallRiskCategory;
+      const fromValidation =
+        typeof validationCategory === "string" && validationCategory.trim() !== "";
+      const fromPdd = !fromValidation && hasSafeguardsScreening(pddScreening);
+      const carriedScreening = fromValidation
+        ? validationScreening
+        : fromPdd
+        ? pddScreening
+        : undefined;
+
+      setCarriedCategorySource(
+        fromValidation
+          ? SesRiskCategorySource.VALIDATION
+          : fromPdd
+          ? SesRiskCategorySource.PDD
+          : undefined
+      );
 
       safeguardsForm.setFieldsValue({
         sector: toSectorLabel(programmeData?.sector),
-        // Carried over where the PDD screened it. Where it did not, the field is left empty AND
-        // editable, which is what pddScreeningAvailable: false switches on.
-        overallRiskCategory: screened ? pddScreening?.overallRiskCategory : undefined,
-        screeningDocument: screened ? pddScreening?.screeningDocument : undefined,
+        // Where nothing was carried over, the field is left empty AND editable, which is what
+        // an undefined carriedCategorySource switches on.
+        overallRiskCategory: carriedScreening?.overallRiskCategory,
+        screeningDocument: carriedScreening?.screeningDocument,
       });
 
       await fetchSafeguardsProfile(toSectorLabel(programmeData?.sector));
@@ -462,7 +505,13 @@ const StepperComponent = (props: CustomStepsProps) => {
         },
       };
 
-      const res = await post(API_PATHS.ADD_DOCUMENT, tempValues);
+      // Re-read the module flag right before sending: a page that loaded on the "on"
+      // fallback must not send safeguards data to a backend that has the module off.
+      const { safeguardsEnabled: safeguardsOn } = await refreshFeatures();
+      const res = await post(
+        API_PATHS.ADD_DOCUMENT,
+        withoutSafeguardsData(tempValues, safeguardsOn)
+      );
       if (res?.statusText === "SUCCESS") {
         message.open({
           type: "success",
@@ -665,7 +714,7 @@ const StepperComponent = (props: CustomStepsProps) => {
           prev={prev}
           handleValuesUpdate={handleValuesUpdate}
           profile={safeguardsProfile}
-          pddScreeningAvailable={pddScreeningAvailable}
+          carriedCategorySource={carriedCategorySource}
           notApplicable={safeguardsNotApplicable}
           versionLabel={safeguardsVersionLabel}
         />
@@ -674,7 +723,7 @@ const StepperComponent = (props: CustomStepsProps) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">07</div>
+          <div className="step-count">{stepCountLabel(7, 7, hiddenSteps)}</div>
           <div className="title">{t("monitoringReport:title07")}</div>
         </div>
       ),
@@ -704,8 +753,8 @@ const StepperComponent = (props: CustomStepsProps) => {
       <Steps
         progressDot
         direction="vertical"
-        current={current}
-        items={steps.map((step) => ({
+        current={toVisibleStep(current, hiddenSteps)}
+        items={visibleSteps(steps, hiddenSteps).map((step) => ({
           title: step.title,
           description: step.description,
         }))}

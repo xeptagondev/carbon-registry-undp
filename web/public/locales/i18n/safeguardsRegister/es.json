@@ -5,6 +5,7 @@
   "screeningDocumentOptional": "Documento de cribado (opcional)",
   "noScreeningDocument": "Sin documento de evaluación",
   "carriedFromPdd": "Heredado del cribado de salvaguardas del DDP",
+  "carriedFromValidation": "Heredado del cribado de salvaguardas del informe de validación",
   "select": "Seleccione",
   "other": "Otro (no está en el perfil)",
   "suggested": "sugerido",
