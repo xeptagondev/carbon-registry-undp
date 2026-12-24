@@ -392,4 +392,14 @@ export default () => ({
     // rows.
     rolloverCronEnabled: process.env.AEF_ROLLOVER_CRON_ENABLED !== "false",
   },
+  // Optional registry modules, switched per deployment. Default on: only an explicit "false"
+  // turns a module off, so a deployment that predates the flag keeps the module it already has.
+  features: {
+    // Safeguards (SES): the screening steps of the PDD and Validation Report, the register
+    // steps of the Monitoring and Verification Reports, the risk register, risk profile
+    // templates and the SES dashboard/list widgets. Disabling hides them in the UI and 404s
+    // their endpoints. Documents filed without safeguards data are already valid, so a
+    // registry can turn this on later without touching existing projects.
+    safeguardsEnabled: process.env.SAFEGUARDS_ENABLED !== "false",
+  },
 });

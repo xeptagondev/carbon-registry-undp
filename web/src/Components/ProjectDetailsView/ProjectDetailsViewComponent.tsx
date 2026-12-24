@@ -159,7 +159,8 @@ const ProjectDetailsViewComponent = (props: any) => {
     ? import.meta.env.VITE_APP_MAP_TYPE
     : "None";
   const [isAllOwnersDeactivated, setIsAllOwnersDeactivated] = useState(true);
-  const { isTransferFrozen, setTransferFrozen } = useSettingsContext();
+  const { isTransferFrozen, setTransferFrozen, safeguardsEnabled } =
+    useSettingsContext();
   const [programmeOwnerId, setProgrammeOwnerId] = useState<any>([]);
   const [ministrySectoralScope, setMinistrySectoralScope] = useState<any[]>([]);
   const [curentProgrammeStatus, setCurrentProgrammeStatus] = useState<any>("");
@@ -1515,13 +1516,16 @@ const ProjectDetailsViewComponent = (props: any) => {
             )}
           </Col>
         </Row>
-        <Row>
-          <Col span={24}>
-            {/* The route id, not data.programmeId: getProjectById returns the project
-                details view, which carries the id as refId - programmeId is never set. */}
-            <ProjectRiskSummary projectRefId={id} />
-          </Col>
-        </Row>
+        {/* Hidden when the Safeguards module is off (SAFEGUARDS_ENABLED=false). */}
+        {safeguardsEnabled && (
+          <Row>
+            <Col span={24}>
+              {/* The route id, not data.programmeId: getProjectById returns the project
+                  details view, which carries the id as refId - programmeId is never set. */}
+              <ProjectRiskSummary projectRefId={id} />
+            </Col>
+          </Row>
+        )}
       </div>
       <Modal
         title={

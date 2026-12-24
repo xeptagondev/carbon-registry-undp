@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
 import { JwtAuthGuard } from "@app/shared/auth/guards/jwt-auth.guard";
+import { SafeguardsEnabledGuard } from "@app/shared/auth/guards/safeguards-enabled.guard";
 import { Action } from "@app/shared/casl/action.enum";
 import { PoliciesGuardEx } from "@app/shared/casl/policy.guard";
 import { RiskProfileTemplate } from "@app/shared/entities/risk.profile.template.entity";
@@ -57,6 +58,8 @@ import {
 // no route here lets a client aim a write at a published version.
 @ApiTags("Risk Profile Template")
 @ApiBearerAuth()
+// 404 for the whole controller when the Safeguards module is off (SAFEGUARDS_ENABLED=false).
+@UseGuards(SafeguardsEnabledGuard)
 @Controller("riskProfileTemplate")
 export class RiskProfileTemplateController {
   constructor(

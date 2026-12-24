@@ -19,6 +19,15 @@ import {
   mapRegisterToFields,
   toSectorLabel,
 } from "./Safeguards/helper";
+import { useSettingsContext } from "../../Context/SettingsContext/settingsContext";
+import {
+  nextVisibleStep,
+  prevVisibleStep,
+  stepCountLabel,
+  toVisibleStep,
+  visibleSteps,
+  withoutSafeguardsData,
+} from "../../Utils/optionalSteps";
 import { useForm } from "antd/lib/form/Form";
 import { useConnection } from "../../Context/ConnectionContext/connectionContext";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -49,6 +58,9 @@ import { toMoment } from "../../Utils/convertTime";
 import { safeClone } from "../../Utils/deepCopy";
 import { defaultTimeout } from "../../Definitions/Constants/defaultTimeout";
 
+// Logical index of the Safeguards step; hidden when SAFEGUARDS_ENABLED=false.
+const SAFEGUARDS_STEP = 10;
+
 const StepperComponent = (props: VerificationStepProps) => {
   const { translator, t } = props;
   const navigationLocation = useLocation();
@@ -57,6 +69,8 @@ const StepperComponent = (props: VerificationStepProps) => {
   const [reportId, setReportId] = useState(0);
   const [status, setStatus] = useState(null);
   const [current, setCurrent] = useState(0);
+  const { safeguardsEnabled, refreshFeatures } = useSettingsContext();
+  const hiddenSteps = safeguardsEnabled ? [] : [SAFEGUARDS_STEP];
   const [verifiedScer, setVerifiedScer] = useState(0);
   const { get, post } = useConnection();
   const { id, verificationRequestId } = useParams();
@@ -299,10 +313,13 @@ const StepperComponent = (props: VerificationStepProps) => {
       console.log("Error fetching monitoring data", error);
     }
 
-    await loadSafeguardsRegister(
-      state?.documents?.MONITORING?.refId,
-      toSectorLabel(programmeData?.sector)
-    );
+    // Module off: the step is hidden and its endpoints 404, so nothing to load.
+    if (safeguardsEnabled) {
+      await loadSafeguardsRegister(
+        state?.documents?.MONITORING?.refId,
+        toSectorLabel(programmeData?.sector)
+      );
+    }
 
     const creditingPeriodStartDate = moment.unix(
       monitoringData?.projectActivityDetails?.pa_projectCreditingPeriod
@@ -422,11 +439,11 @@ const StepperComponent = (props: VerificationStepProps) => {
     }
   };
   const next = () => {
-    setCurrent(current + 1);
+    setCurrent(nextVisibleStep(current, hiddenSteps));
   };
 
   const prev = () => {
-    setCurrent(current - 1);
+    setCurrent(prevVisibleStep(current, hiddenSteps));
   };
 
   const submitForm = async (appendixVals: any) => {
@@ -454,7 +471,13 @@ const StepperComponent = (props: VerificationStepProps) => {
       //     appendix: appendixVals,
       //   },
       // };
-      const res = await post(API_PATHS.ADD_DOCUMENT, tempValues);
+      // Re-read the module flag right before sending: a page that loaded on the "on"
+      // fallback must not send safeguards data to a backend that has the module off.
+      const { safeguardsEnabled: safeguardsOn } = await refreshFeatures();
+      const res = await post(
+        API_PATHS.ADD_DOCUMENT,
+        withoutSafeguardsData(tempValues, safeguardsOn)
+      );
       console.log(res);
       if (res?.statusText === "SUCCESS") {
         message.open({
@@ -617,7 +640,7 @@ const StepperComponent = (props: VerificationStepProps) => {
 
             // The register this verification reviewed, with the verdicts recorded against it,
             // read back out of this document like every other step above.
-            await loadSafeguardsFromDocument(data);
+            if (safeguardsEnabled) await loadSafeguardsFromDocument(data);
 
             const appendix = appendixMapDataToFields(data.data.appendix);
             appendixForm.setFieldsValue(appendix);
@@ -873,7 +896,7 @@ const StepperComponent = (props: VerificationStepProps) => {
     {
       title: (
         <div className="stepper-title-container">
-          <div className="step-count">10</div>
+          <div className="step-count">{stepCountLabel(10, 11, hiddenSteps)}</div>
           <div className="title">{t("verificationReport:title11")}</div>
         </div>
       ),
@@ -903,8 +926,8 @@ const StepperComponent = (props: VerificationStepProps) => {
       <Steps
         progressDot
         direction="vertical"
-        current={current}
-        items={steps.map((step) => ({
+        current={toVisibleStep(current, hiddenSteps)}
+        items={visibleSteps(steps, hiddenSteps).map((step) => ({
           title: step.title,
           description: step.description,
         }))}

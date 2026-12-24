@@ -22,6 +22,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { LayoutSiderProps } from "../../Definitions/Definitions/layout.sider.definitions";
 import { useUserContext } from "../../Context/UserInformationContext/userInformationContext";
+import { useSettingsContext } from "../../Context/SettingsContext/settingsContext";
 import { CompanyRole } from "../../Definitions/Enums/company.role.enum";
 import { ROUTES } from "../../Config/uiRoutingConfig";
 
@@ -53,6 +54,7 @@ const LayoutSider = (props: LayoutSiderProps) => {
   const { selectedKey } = props;
   const navigate = useNavigate();
   const { userInfoState } = useUserContext();
+  const { safeguardsEnabled } = useSettingsContext();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [selectKey, setSelectKey] = useState<any>(selectedKey);
@@ -133,13 +135,14 @@ const LayoutSider = (props: LayoutSiderProps) => {
   // developer its own company's, a certifier the projects it is assigned to - the same three
   // grants casl-ability.factory.ts gives on ProjectSesRecord, and the feed enforces each. The
   // Risk Profile Template is the registry's own library and stays DNA-only.
+  // Nothing at all when the module is switched off for this deployment (SAFEGUARDS_ENABLED).
   const safeguardItems: MenuItem[] = [];
-  if (isDna || isPd || isIc) {
+  if (safeguardsEnabled && (isDna || isPd || isIc)) {
     safeguardItems.push(
       getItem(t("nav:riskRegister"), "safeguards/riskRegister", <Icon.ClipboardData />)
     );
   }
-  if (isDna) {
+  if (safeguardsEnabled && isDna) {
     safeguardItems.push(
       getItem(
         t("nav:riskProfileTemplate"),

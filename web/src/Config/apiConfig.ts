@@ -165,6 +165,8 @@ export const API_PATHS = {
   GET_PENDING_ACTIONS: "national/analytics/getPendingActions",
   GET_PROJECTS_DATA: "national/analytics/getProjectsData",
   GET_PROJECT_SUMMARY: "national/analytics/getProjectSummary",
+  // Optional-module flags for this deployment (e.g. safeguardsEnabled). Public endpoint.
+  SYSTEM_FEATURES: "national/Settings/features",
   GET_SES_RISK_SUMMARY: "national/analytics/getSesRiskSummary",
   GET_SES_RISK_BY_PROJECT: "national/analytics/getSesRiskByProject",
   GET_PROJECT_STATUS_SUMMARY: "national/analytics/getProjectStatusSummary",

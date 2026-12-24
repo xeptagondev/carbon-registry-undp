@@ -35,6 +35,7 @@ import { ProjectSectorEnum } from "../../Definitions/Enums/projectSector.enum";
 import { PendingActionsComponent } from "./pendingActionsComponent";
 import { SectorPieChart } from "./SectorPieChart";
 import { SesRiskSummary } from "./SesRiskSummary";
+import { useSettingsContext } from "../../Context/SettingsContext/settingsContext";
 import { SECTOR_TO_SCOPES_MAP } from "../AddNewProgramme/ProgrammeCreationComponent";
 
 const { RangePicker } = DatePicker;
@@ -48,6 +49,7 @@ export const DashboardComponent = (props: any) => {
     isMultipleDashboardsVisible = false,
   } = props;
   const { post, get } = useConnection();
+  const { safeguardsEnabled } = useSettingsContext();
   const { userInfoState } = useUserContext();
   const isAdminOrManager =
     userInfoState?.userRole === "Admin" || userInfoState?.userRole === "Root";
@@ -1142,7 +1144,9 @@ export const DashboardComponent = (props: any) => {
           </Row>
         </div>
         {/* Same wrapper chain as the Pending Tasks card above, so the card takes its width,
-            border, radius and hover shadow from the dashboard's own rules. */}
+            border, radius and hover shadow from the dashboard's own rules. Hidden when the
+            Safeguards module is off (SAFEGUARDS_ENABLED=false). */}
+        {safeguardsEnabled && (
         <div
           className="statistics-and-charts-container center"
           style={{ marginTop: 0 }}
@@ -1158,6 +1162,7 @@ export const DashboardComponent = (props: any) => {
             </Col>
           </Row>
         </div>
+        )}
         <div className="filter-container">
           <Row>
             <div className="systemchange-container">

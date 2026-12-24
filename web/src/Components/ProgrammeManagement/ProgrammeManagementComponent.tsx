@@ -58,6 +58,7 @@ import { downloadCSV } from "../../Utils/downloadCSV";
 import { deepCopy } from "../../Utils/deepCopy";
 import { toMoment } from "../../Utils/convertTime";
 import { CATEGORY_TAG_COLOR } from "../../Pages/SafeguardsRegister/helper";
+import { useSettingsContext } from "../../Context/SettingsContext/settingsContext";
 
 const { Search } = Input;
 
@@ -72,6 +73,7 @@ export const ProgrammeManagementComponent = (props: any) => {
   } = props;
 
   const { get, delete: del, post } = useConnection();
+  const { safeguardsEnabled } = useSettingsContext();
   const [cadtStatus, setCadtStatus] = useState<
     Record<string, CadTrustSyncStatusSummary>
   >({});
@@ -390,7 +392,15 @@ export const ProgrammeManagementComponent = (props: any) => {
         );
       },
     },
-  ].filter((column) => visibleColumns.includes(column.key));
+  ]
+    .filter((column) => visibleColumns.includes(column.key))
+    // The safeguards columns go with the module (SAFEGUARDS_ENABLED=false).
+    .filter(
+      (column) =>
+        safeguardsEnabled ||
+        (column.key !== ProgrammeManagementSlColumns.overallRiskCategory &&
+          column.key !== ProgrammeManagementSlColumns.riskCount)
+    );
 
   // The column set is wide enough to overflow a laptop viewport, so the table
   // scrolls horizontally inside its own container instead of pushing the page.
@@ -494,7 +504,7 @@ export const ProgrammeManagementComponent = (props: any) => {
       );
       setLoading(false);
       void fetchCadtStatuses(rows);
-      void fetchSesRisk(rows);
+      if (safeguardsEnabled) void fetchSesRisk(rows);
       setDataQuery({
         filterAnd: filter,
         filterOr: filterOr?.length > 0 ? filterOr : undefined,

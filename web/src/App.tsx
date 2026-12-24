@@ -51,6 +51,7 @@ import { CreditBlockListPage } from "./Pages/CreditPages/creditBlockListPage";
 import { CreditHistoryViewPage } from "./Pages/CreditPages/creditHistoryViewPage";
 import Reports from "./Pages/Reports/Reports";
 import CooperativeApproaches from "./Pages/CooperativeApproaches/cooperativeApproaches";
+import { RequireSafeguardsEnabled } from "./Components/Common/AccessControl/RequireDnaAccess";
 import RiskRegisterList from "./Pages/SafeguardsRegister/riskRegisterList";
 import RiskProfileView from "./Pages/SafeguardsRegister/riskProfileView";
 import RiskProfileTemplateList from "./Pages/RiskProfileTemplates/riskProfileTemplateList";
@@ -214,7 +215,9 @@ const App = () => {
                   <Route
                     path="/safeguards"
                     element={
-                      <CustomLayout selectedKey="safeguards/riskRegister" />
+                      <RequireSafeguardsEnabled>
+                        <CustomLayout selectedKey="safeguards/riskRegister" />
+                      </RequireSafeguardsEnabled>
                     }
                   >
                     <Route path="riskRegister" element={<RiskRegisterList />} />
@@ -226,7 +229,9 @@ const App = () => {
                   <Route
                     path="/safeguards"
                     element={
-                      <CustomLayout selectedKey="safeguards/riskProfileTemplate" />
+                      <RequireSafeguardsEnabled>
+                        <CustomLayout selectedKey="safeguards/riskProfileTemplate" />
+                      </RequireSafeguardsEnabled>
                     }
                   >
                     <Route
