@@ -1333,9 +1333,17 @@ export class CreditTransactionsManagementService {
         HttpStatus.BAD_REQUEST
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockBalancesViewEntityRepository.metadata
+    );
     const qb = this.creditBlockBalancesViewEntityRepository
       .createQueryBuilder("creditBlock")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition));
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockBalancesViewEntityRepository.metadata
+      ));
     const nulls =
       query?.sort?.nullFirst !== undefined
         ? query?.sort?.nullFirst === true
@@ -1395,7 +1403,11 @@ export class CreditTransactionsManagementService {
     }
     const qb = this.creditBlockOrgBalancesViewEntityRepository
       .createQueryBuilder("orgBalance")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition));
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockOrgBalancesViewEntityRepository.metadata
+      ));
     this.applyBalanceAggregateOrder(qb, query, "orgBalance", "organizationId");
     const resp = await qb
       .skip(query.size * query.page - query.size)
@@ -1452,7 +1464,11 @@ export class CreditTransactionsManagementService {
         : (query.filterAnd = [onlyOwn]);
       const holderQb = this.creditBlockProjectHolderBalancesViewEntityRepository
         .createQueryBuilder("projectBalance")
-        .where(this.helperService.generateWhereSQL(query, abilityCondition));
+        .where(...this.helperService.generateWhereClause(
+          query,
+          abilityCondition,
+          this.creditBlockProjectHolderBalancesViewEntityRepository.metadata
+        ));
       this.applyBalanceAggregateOrder(
         holderQb,
         query,
@@ -1471,7 +1487,11 @@ export class CreditTransactionsManagementService {
 
     const qb = this.creditBlockProjectBalancesViewEntityRepository
       .createQueryBuilder("projectBalance")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition));
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockProjectBalancesViewEntityRepository.metadata
+      ));
     this.applyBalanceAggregateOrder(qb, query, "projectBalance", "projectId");
     const resp = await qb
       .skip(query.size * query.page - query.size)
@@ -1513,6 +1533,13 @@ export class CreditTransactionsManagementService {
       moBalance: `("${alias}"."creditBalance" - "${alias}"."itmoBalance")`,
       moReserved: `("${alias}"."reservedCredits" - "${alias}"."itmoReservedCredits")`,
     };
+    // Shared by the org / project / project-holder balance queries: check the
+    // key against whichever balance view this builder reads.
+    this.helperService.assertSortKey(
+      query?.sort,
+      qb.expressionMap?.mainAlias?.metadata,
+      Object.keys(moExpressions)
+    );
     qb.orderBy(
       key && (moExpressions[key] ?? `"${key}"`),
       query?.sort?.order,
@@ -1555,6 +1582,17 @@ export class CreditTransactionsManagementService {
       ? query.filterAnd.push(...scopeFilters)
       : (query.filterAnd = scopeFilters);
 
+    // Grouped raw query: it can only sort by its output aliases (or columns).
+    this.helperService.assertSortKey(
+      query?.sort,
+      [
+        this.creditBlocksEntityRepository.metadata,
+        this.creditBlocksEntityRepository.manager.connection.getMetadata(
+          ProjectEntity
+        ),
+      ],
+      ["projectName", "projectIds"]
+    );
     const resp = await this.creditBlocksEntityRepository
       .createQueryBuilder("cb")
       .innerJoin(ProjectEntity, "p", 'cb."projectRefId" = p."refId"')
@@ -1564,7 +1602,16 @@ export class CreditTransactionsManagementService {
         "projectIds"
       )
       .groupBy('p."title"')
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        [
+          this.creditBlocksEntityRepository.metadata,
+          this.creditBlocksEntityRepository.manager.connection.getMetadata(
+            ProjectEntity
+          ),
+        ]
+      ))
       .orderBy(query?.sort?.key && `"${query?.sort?.key}"`, query?.sort?.order)
       .offset(query.size * query.page - query.size)
       .limit(query.size)
@@ -1594,9 +1641,17 @@ export class CreditTransactionsManagementService {
         HttpStatus.BAD_REQUEST
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockTransfersViewEntityRepository.metadata
+    );
     const resp = await this.creditBlockTransfersViewEntityRepository
       .createQueryBuilder("creditTx")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockTransfersViewEntityRepository.metadata
+      ))
       .orderBy(
         query?.sort?.key === "id"
           ? this.idNumericExpr("creditTx")
@@ -1640,9 +1695,17 @@ export class CreditTransactionsManagementService {
         HttpStatus.BAD_REQUEST
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockRetirementsViewEntityRepository.metadata
+    );
     const resp = await this.creditBlockRetirementsViewEntityRepository
       .createQueryBuilder("creditTx")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockRetirementsViewEntityRepository.metadata
+      ))
       .orderBy(
         query?.sort?.key && query.sort.key == "status"
           ? `"${query.sort.key}"::text`
@@ -1686,9 +1749,17 @@ export class CreditTransactionsManagementService {
         HttpStatus.BAD_REQUEST
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockItmoAuthorizationsViewEntityRepository.metadata
+    );
     const resp = await this.creditBlockItmoAuthorizationsViewEntityRepository
       .createQueryBuilder("creditTx")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockItmoAuthorizationsViewEntityRepository.metadata
+      ))
       .orderBy(
         query?.sort?.key && query.sort.key == "status"
           ? `"${query.sort.key}"::text`
@@ -1812,19 +1883,24 @@ export class CreditTransactionsManagementService {
     }
     // queryIssuances has no real vintage column - the Issuance page's
     // vintage filter is sent as a "vintageRange" pseudo-entry
-    // (generateWhereSQL has no special handling for it) and translated
+    // (generateWhereClause has no special handling for it) and translated
     // into a predicate against the serial's trailing segment instead, the
     // same pattern queryExplorer uses for "serialColumns".
     const vintagePredicate = this.extractVintageRangePredicate(query);
-    const baseWhere = this.helperService.generateWhereSQL(
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockIssuancesViewEntityRepository.metadata
+    );
+    const baseWhere = this.helperService.generateWhereClause(
       query,
-      abilityCondition
+      abilityCondition,
+      this.creditBlockIssuancesViewEntityRepository.metadata
     );
     const qb = this.creditBlockIssuancesViewEntityRepository.createQueryBuilder(
       "creditTx"
     );
-    if (baseWhere) {
-      qb.where(baseWhere);
+    if (baseWhere[0]) {
+      qb.where(...baseWhere);
       if (vintagePredicate) {
         qb.andWhere(vintagePredicate.sql, vintagePredicate.params);
       }
@@ -1897,9 +1973,17 @@ export class CreditTransactionsManagementService {
       ? query.filterAnd.push(orgFilter)
       : (query.filterAnd = [orgFilter]);
 
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockOrgTransactionsViewEntityRepository.metadata
+    );
     const qb = this.creditBlockOrgTransactionsViewEntityRepository
       .createQueryBuilder("orgTx")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition));
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.creditBlockOrgTransactionsViewEntityRepository.metadata
+      ));
     const order = query?.sort?.order ?? "DESC";
     const nulls =
       query?.sort?.nullFirst !== undefined
@@ -2053,16 +2137,21 @@ export class CreditTransactionsManagementService {
     // would turn it into invalid SQL) - pull it out and translate it into
     // its own predicate before the generic filter machinery runs.
     const serialPredicate = this.extractSerialSearchPredicate(query);
-    const baseWhere = this.helperService.generateWhereSQL(
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditBlockExplorerViewEntityRepository.metadata
+    );
+    const baseWhere = this.helperService.generateWhereClause(
       query,
-      abilityCondition
+      abilityCondition,
+      this.creditBlockExplorerViewEntityRepository.metadata
     );
     const qb =
       this.creditBlockExplorerViewEntityRepository.createQueryBuilder(
         "creditBlock"
       );
-    if (baseWhere) {
-      qb.where(baseWhere);
+    if (baseWhere[0]) {
+      qb.where(...baseWhere);
       if (serialPredicate) {
         qb.andWhere(serialPredicate.sql, serialPredicate.params);
       }
@@ -2674,8 +2763,8 @@ export class CreditTransactionsManagementService {
 
   /**
    * Strip the "serialColumns" filterAnd entry (if present) out of the
-   * query in place - generateWhereSQL has no special handling for it and
-   * would otherwise emit malformed SQL - and translate its value into a
+    * query in place - generateWhereClause would reject it as an unknown column
+    * - and translate its value into a
    * standalone predicate for the caller to AND in separately.
    */
   private extractSerialSearchPredicate(

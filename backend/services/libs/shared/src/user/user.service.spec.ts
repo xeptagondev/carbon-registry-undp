@@ -22,7 +22,8 @@ describe("UserService", () => {
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
     const helperService: any = {
-      generateWhereSQL: jest.fn(),
+      generateWhereClause: jest.fn().mockReturnValue(["", {}]),
+      assertColumnAllowed: jest.fn(),
       parseMongoQueryToSQLWithTable: jest.fn(),
       formatReqMessagesString: jest.fn(),
     };
@@ -72,6 +73,33 @@ describe("UserService", () => {
         user
       );
       expect(orderByArgs[0]).toBe(`"user"."name"`);
+    });
+
+    it("sorts the Organisation column by the joined company name", async () => {
+      await service.query(
+        { size: 10, page: 1, sort: { key: "company.name", order: "ASC" } } as any,
+        undefined,
+        user
+      );
+      expect(orderByArgs[0]).toBe(`"company"."name"`);
+    });
+
+    it("checks the sort key against the User columns and refuses hidden ones", async () => {
+      const helper = (service as any).helperService;
+      helper.assertColumnAllowed.mockImplementationOnce(() => {
+        throw new Error("Invalid sort key");
+      });
+      await expect(
+        service.query(
+          { size: 10, page: 1, sort: { key: "password", order: "ASC" } } as any,
+          undefined,
+          user
+        )
+      ).rejects.toThrow("Invalid sort key");
+      expect(helper.assertColumnAllowed).toHaveBeenCalledWith(
+        "password",
+        (service as any).userRepo.metadata
+      );
     });
   });
 

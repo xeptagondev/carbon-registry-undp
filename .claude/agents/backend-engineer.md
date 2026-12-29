@@ -144,7 +144,8 @@ it has the full architecture writeup; don't duplicate it here, just apply it.
 - **Reference/seed data at this level**: `countries.json`, `regions.csv`,
   `cities.csv`, `districts.csv`, `provinces.csv`, `postalCodes.csv`,
   `organisations.csv`, `users.csv` (the last two are mounted into the
-  `national` container and imported on every restart per `src/main.ts`).
+  `national` container and imported at start-up only when
+  `SEED_USERS_CSV=true`, insert-only; see `libs/shared/src/setup/seed-csv.ts`).
 
 ## Quality Gates
 

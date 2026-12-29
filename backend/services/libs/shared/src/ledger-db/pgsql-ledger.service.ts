@@ -227,12 +227,29 @@ export class PgSqlLedgerService implements LedgerDBInterface {
     return r[table];
   }
 
+  /**
+   * jsonb value for an ArrayIn check (`data @> $n::jsonb`), e.g.
+   * {"companyId": [5]}. Only integer ids are accepted.
+   */
+  private arrayInDocument(key: string, v: ArrayIn): string {
+    const id = Number(v.value);
+    if (
+      v.value === null ||
+      v.value === "" ||
+      typeof v.value === "boolean" ||
+      !Number.isSafeInteger(id)
+    ) {
+      throw new Error(`ArrayIn value for "${key}" must be an integer id`);
+    }
+    return JSON.stringify({ [key.replace(/^data\./, "")]: [id] });
+  }
+
   private getValuesList(filterObj: any): any {
     const list = [];
     for (const k in filterObj) {
       const v = filterObj[k];
       if (v instanceof ArrayIn) {
-        // list.push(v.value);
+        list.push(this.arrayInDocument(k, v));
       } else if (v instanceof ArrayLike) {
         list.push(v.value);
       } else if (v instanceof Array) {
@@ -277,8 +294,9 @@ export class PgSqlLedgerService implements LedgerDBInterface {
                   })
                   .join(", ")})`;
               } else if (getQueries[t][k] instanceof ArrayIn) {
-                // j += 1;
-                return `data @> '{"${k}": [${getQueries[t][k].value}]}'`;
+                // Bound as a jsonb parameter (see getValuesList).
+                j += 1;
+                return `data @> $${j}::jsonb`;
               } else if (getQueries[t][k] instanceof ArrayLike) {
                 j += 1;
                 return `data->>'${k}' LIKE $${j}`;
@@ -331,8 +349,9 @@ export class PgSqlLedgerService implements LedgerDBInterface {
                     })
                     .join(", ")})`;
                 } else if (updateWhere[t][k] instanceof ArrayIn) {
-                  // j += 1;
-                  return `data @> '{"${k}": [${updateWhere[t][k].value}]}'`;
+                  // Bound as a jsonb parameter (see getValuesList).
+                  j += 1;
+                  return `data @> $${j}::jsonb`;
                 } else if (updateWhere[t][k] instanceof ArrayLike) {
                   j += 1;
                   return `data->>'${k}' LIKE $${j}`;

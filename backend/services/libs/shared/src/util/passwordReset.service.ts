@@ -31,6 +31,20 @@ export class PasswordResetService {
     private passwordHashService: PasswordHashService
   ) {}
 
+  // TypeORM 0.3 drops `undefined` properties from a where clause, so a missing
+  // requestId would match EVERY pending reset row. Reject it before any lookup.
+  private assertValidRequestId(reqId: unknown): asserts reqId is string {
+    if (typeof reqId !== "string" || reqId.trim() === "") {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString(
+          "user.resetPasswordReqNotFound",
+          []
+        ),
+        HttpStatus.BAD_REQUEST
+      );
+    }
+  }
+
   async insertPasswordResetD(passwordResetD) {
     await this.passwordResetRepo.save(passwordResetD);
   }
@@ -44,6 +58,7 @@ export class PasswordResetService {
     passwordResetDto: PasswordResetDto,
     abilityCondition: string
   ) {
+    this.assertValidRequestId(reqId);
     const passwordResetD = await this.passwordResetRepo.findBy({
       token: reqId,
     });
@@ -131,6 +146,7 @@ export class PasswordResetService {
   }
 
   async checkPasswordResetRequestId(reqId: string, abilityCondition: string) {
+    this.assertValidRequestId(reqId);
     const passwordResetD = await this.passwordResetRepo.findBy({
       token: reqId,
     });

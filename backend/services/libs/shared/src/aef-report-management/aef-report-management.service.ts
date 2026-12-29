@@ -194,9 +194,17 @@ export class AefReportManagementService {
         HttpStatus.UNAUTHORIZED
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.aefActionsTableEntityRepository.metadata
+    );
     const resp = await this.aefActionsTableEntityRepository
       .createQueryBuilder("aefRecord")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.aefActionsTableEntityRepository.metadata
+      ))
       .orderBy(
         query?.sort?.key && `"${query?.sort?.key}"`,
         query?.sort?.order,

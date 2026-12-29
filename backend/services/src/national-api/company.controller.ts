@@ -9,6 +9,7 @@ import {
   HttpException,
   HttpStatus,
   Body,
+  ParseIntPipe,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ApiKeyJwtAuthGuard } from "@app/shared/auth/guards/api-jwt-key.guard";
@@ -100,7 +101,7 @@ export class CompanyController {
   @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Delete, Company))
   @Put("suspend")
   suspend(
-    @Query("id") companyId: number,
+    @Query("id", ParseIntPipe) companyId: number,
     @Body() body: OrganisationSuspendDto,
     @Request() req
   ) {
@@ -125,7 +126,7 @@ export class CompanyController {
   @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Delete, Company))
   @Put("activate")
   revoke(
-    @Query("id") companyId: number,
+    @Query("id", ParseIntPipe) companyId: number,
     @Body() body: OrganisationSuspendDto,
     @Request() req
   ) {
@@ -150,7 +151,7 @@ export class CompanyController {
   @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Approve, Company))
   @Put("approve")
   approve(
-    @Query("id") companyId: number,
+    @Query("id", ParseIntPipe) companyId: number,
     @Body() body: OrganisationSuspendDto,
     @Request() req
   ) {
@@ -161,7 +162,7 @@ export class CompanyController {
   @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Reject, Company))
   @Put("reject")
   reject(
-    @Query("id") companyId: number,
+    @Query("id", ParseIntPipe) companyId: number,
     @Body() body: OrganisationRejectDto,
     @Request() req
   ) {
@@ -185,7 +186,7 @@ export class CompanyController {
 
   @UseGuards(JwtAuthGuard)
   @Get("profile")
-  async getCompany(@Query("id") companyId: number, @Request() req) {
+  async getCompany(@Query("id", ParseIntPipe) companyId: number, @Request() req) {
     return await this.companyService.findByCompanyId(companyId, true);
   }
 

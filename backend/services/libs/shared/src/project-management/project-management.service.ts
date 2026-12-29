@@ -92,6 +92,10 @@ export class ProjectManagementService {
     query.page = query.page || 1;
     query.size = query.size || 10;
     this.applyProjectVisibilityScope(query, user);
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.projectViewRepo.metadata
+    );
     const resp = await this.projectViewRepo
       .createQueryBuilder("document_entity")
       .select([
@@ -99,12 +103,13 @@ export class ProjectManagementService {
         `"document_entity"."title" AS "title"`,
       ])
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "document_entity",
             abilityCondition
           ),
+          this.projectViewRepo.metadata,
           "document_entity"
         )
       )
@@ -128,15 +133,20 @@ export class ProjectManagementService {
   ): Promise<DataListResponseDto> {
     this.applyProjectVisibilityScope(query, user);
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.projectViewRepo.metadata
+    );
     let resp = await this.projectViewRepo
       .createQueryBuilder("document_entity")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "document_entity",
             abilityCondition
           ),
+          this.projectViewRepo.metadata,
           "document_entity"
         )
       )

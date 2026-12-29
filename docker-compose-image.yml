@@ -30,6 +30,9 @@ services:
     depends_on:
       - db
     environment:
+      # Set SEED_USERS_CSV=true on test/demo systems that seed from the CSVs
+      # mounted below (insert-only). Off unless set.
+      SEED_USERS_CSV: ${SEED_USERS_CSV:-false}
       DB_HOST: db
       DB_USER: root
       DB_PASSWORD: "<ANY PASSWORD>"
@@ -83,6 +86,7 @@ services:
       AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:-files}
     volumes:
       - filestore:/app/backend/services/public
+      # Imported only when SEED_USERS_CSV=true (insert-only).
       - ./users.csv:/app/backend/services/users.csv
       - ./organisations.csv:/app/backend/services/organisations.csv
   stats:

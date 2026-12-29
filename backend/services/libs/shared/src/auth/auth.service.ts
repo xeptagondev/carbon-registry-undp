@@ -18,6 +18,7 @@ import {
 import { AsyncActionType } from "../enum/async.action.type.enum";
 import { PasswordHashService } from "../util/passwordHash.service";
 import { User } from "../entities/user.entity";
+import { CompanyState } from "../enum/company.state.enum";
 import { LoginDto } from "../dto/login.dto";
 
 @Injectable()
@@ -56,7 +57,20 @@ export class AuthService {
     const user = await this.userService.getUserCredentials(
       parts[0]?.toLowerCase()
     );
-    if (user && user.apiKey === apiKey) {
+    if (user && user.apiKey && user.apiKey === apiKey && !user.isPending) {
+      const company = await this.companyService.findByCompanyId(
+        user.companyId
+      );
+      if (
+        !company ||
+        [
+          CompanyState.SUSPENDED,
+          CompanyState.PENDING,
+          CompanyState.REJECTED,
+        ].includes(String(company.state) as CompanyState)
+      ) {
+        return null;
+      }
       const { password, apiKey, ...result } = user;
       return result;
     }
@@ -204,8 +218,7 @@ export class AuthService {
     const hostAddress = this.configService.get("host");
     const userDetails = await this.userService.findOne(email);
     if (userDetails && !userDetails.isPending) {
-      console.table(userDetails);
-      const requestId = this.helperService.generateRandomPassword();
+      const requestId = this.helperService.generateSecureToken();
       const date = Date.now();
       const expireDate = date + 3600 * 1000; // 1 hout expire time
       const passwordResetD = {

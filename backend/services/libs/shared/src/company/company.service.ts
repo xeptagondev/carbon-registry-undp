@@ -113,13 +113,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"companyId" = '${companyId}' and state = '1' ${
+        `"companyId" = :companyId and state = '1' ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { companyId }
       )
       .getOne();
     if (!company) {
@@ -336,13 +337,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"companyId" = '${companyId}' and state = '0' ${
+        `"companyId" = :companyId and state = '0' ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { companyId }
       )
       .getOne();
     if (!company) {
@@ -407,13 +409,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"companyId" = '${companyId}' and (state ='2' or  state ='3') ${
+        `"companyId" = :companyId and (state ='2' or  state ='3') ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { companyId }
       )
       .getOne();
     if (!company) {
@@ -508,13 +511,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"companyId" = '${companyId}' and state = '2' ${
+        `"companyId" = :companyId and state = '2' ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { companyId }
       )
       .getOne();
     if (!company) {
@@ -622,12 +626,14 @@ export class CompanyService {
       query.filterAnd = filterAnd;
     }
 
+    this.helperService.assertSortKey(query?.sort, this.companyRepo.metadata);
     const resp = await this.companyRepo
       .createQueryBuilder()
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.companyRepo.metadata
         )
       )
       .orderBy(
@@ -739,9 +745,10 @@ export class CompanyService {
     const resp = await this.companyViewRepo
       .createQueryBuilder()
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.companyViewRepo.metadata
         )
       )
       .getManyAndCount();
@@ -794,6 +801,7 @@ export class CompanyService {
     }
     console.log("Org data not in cache");
 
+    this.helperService.assertSortKey(query?.sort, this.companyRepo.metadata);
     const resp = await this.companyRepo
       .createQueryBuilder()
       .where("state = :state", { state: "1" })
@@ -860,12 +868,14 @@ export class CompanyService {
       value: "API",
     });
 
+    this.helperService.assertSortKey(queryDto?.sort, this.companyRepo.metadata);
     const resp = await this.companyRepo
       .createQueryBuilder()
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.companyRepo.metadata
         )
       )
       .orderBy(
@@ -989,13 +999,15 @@ export class CompanyService {
       query.filterAnd = filterAnd;
     }
 
+    this.helperService.assertSortKey(query?.sort, this.companyRepo.metadata);
     const resp = await this.companyRepo
       .createQueryBuilder()
       .select(['"companyId"', '"name"', '"state"', '"taxId"'])
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.companyRepo.metadata
         )
       )
       .orderBy(query?.sort?.key && `"${query?.sort?.key}"`, query?.sort?.order)
@@ -1008,13 +1020,15 @@ export class CompanyService {
   async queryNameIds(query: QueryDto, abilityCondition: string): Promise<any> {
     query.page = query.page || 1;
     query.size = query.size || 10;
+    this.helperService.assertSortKey(query?.sort, this.companyRepo.metadata);
     const resp = await this.companyRepo
       .createQueryBuilder()
       .select(['"companyId"', '"name"'])
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.companyRepo.metadata
         )
       )
       .orderBy(query?.sort?.key && `"${query?.sort?.key}"`, query?.sort?.order)
@@ -1204,13 +1218,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"companyId" = '${companyUpdateDto.companyId}' ${
+        `"companyId" = :companyId ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { companyId: companyUpdateDto.companyId }
       )
       .getOne();
     if (!company) {
@@ -1250,8 +1265,40 @@ export class CompanyService {
           });
     }
 
-    const { companyId, nationalSopValue, ...companyUpdateFields } =
-      companyUpdateDto;
+    // companyRole sets what an organisation may do. The edit form sends the
+    // current value back, so a different value is an escalation attempt.
+    if (companyUpdateDto.companyRole !== company.companyRole) {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("user.userUnAUth", []),
+        HttpStatus.FORBIDDEN
+      );
+    }
+
+    // Allowlist, not a spread of the body, so state, companyRole, creditBalance
+    // etc. can never be mass-assigned. Undefined values are skipped.
+    const updatableFields = [
+      "name",
+      "taxId",
+      "email",
+      "paymentId",
+      "website",
+      "logo",
+      "phoneNo",
+      "faxNo",
+      "address",
+      "govDep",
+      "ministry",
+      "regions",
+      "provinces",
+      "geographicalLocationCordintes",
+      "omgePercentage",
+    ];
+    const companyUpdateFields: Record<string, any> = {};
+    for (const field of updatableFields) {
+      if (companyUpdateDto[field] !== undefined) {
+        companyUpdateFields[field] = companyUpdateDto[field];
+      }
+    }
     if (!companyUpdateFields.hasOwnProperty("website")) {
       companyUpdateFields["website"] = "";
     }
@@ -1310,13 +1357,14 @@ export class CompanyService {
     const company = await this.companyRepo
       .createQueryBuilder()
       .where(
-        `"taxId" = '${organizationIdentifierId}' ${
+        `"taxId" = :taxId ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { taxId: organizationIdentifierId }
       )
       .getOne();
     if (!company) {

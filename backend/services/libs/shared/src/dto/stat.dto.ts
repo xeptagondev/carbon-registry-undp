@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsEnum } from "class-validator";
+import { IsEnum, IsOptional, ValidateNested } from "class-validator";
 import { EntitySubject } from "../entities/entity.subject";
 import { StatType } from "../enum/stat.type.enum";
 import { StatFilter } from "./stat.filter";
@@ -18,6 +18,8 @@ export class Stat extends EntitySubject {
   key?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
   @Type(() => StatFilter)
   statFilter: StatFilter;
 }

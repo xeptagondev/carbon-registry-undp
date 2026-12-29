@@ -1,7 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { ObjectLiteral, Repository } from "typeorm";
 import { StatList } from "@app/shared/dto/stat.list.dto";
 import { StatType } from "@app/shared/enum/stat.type.enum";
 import { ProgrammeTransferViewEntityQuery } from "@app/shared/view-entities/programmeTransfer.view.entity";
@@ -15,7 +15,7 @@ import { ProgrammeStage } from "@app/shared/enum/programme-status.enum";
 import { Stat } from "@app/shared/dto/stat.dto";
 import { Sector } from "@app/shared/enum/sector.enum";
 import { PRECISION } from "@undp/carbon-credit-calculator/dist/esm/calculator";
-import { HelperService } from "@app/shared/util/helpers.service";
+import { HelperService, WhereClause } from "@app/shared/util/helpers.service";
 import { Programme } from "@app/shared/entities/programme.entity";
 import {
   StatusGroupedByTimedata,
@@ -102,14 +102,16 @@ export class AggregateAPIService {
   private async getLastTime(
     repo: Repository<any>,
     tableName: string,
-    whereC: string,
+    // A bound clause: from generateWhereClause, or a location filter below.
+    whereC: WhereClause,
     timeCol: string
   ) {
-    console.log("getLastTime", whereC);
+    const [whereSql, whereParams] = whereC;
+    console.log("getLastTime", whereSql);
     const resp = await repo
       .createQueryBuilder(tableName)
       .select(`"${timeCol}"`)
-      .where(whereC)
+      .where(whereSql, whereParams)
       .orderBy(`"${timeCol}"`, "DESC", "NULLS LAST")
       .limit(1)
       .getRawOne();
@@ -119,6 +121,101 @@ export class AggregateAPIService {
       return resp[timeCol];
     }
     return 0;
+  }
+
+  /**
+   * statFilter times must be epoch milliseconds. Checked here as well as in the
+   * DTO, since some paths build statFilter themselves. 0 / undefined = no bound.
+   */
+  private toEpochMs(value: any, name: string): number | undefined {
+    if (value === undefined || value === null || value === 0) {
+      return undefined;
+    }
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new HttpException(
+        `statFilter.${name} must be a non-negative integer`,
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    return value;
+  }
+
+  /**
+   * Programme location conditions, every value bound (`:companyId`,
+   * `:startTime`, `:endTime`). `alias` is the programme table's alias in the
+   * query using it: "b" in the raw location query, "programme" in getLastTime.
+   */
+  private programmeLocationFilter(
+    statFilter: StatFilter | undefined,
+    companyId: number,
+    alias: string
+  ): WhereClause {
+    const conds: string[] = [];
+    const params: ObjectLiteral = {};
+    if (statFilter?.onlyMine) {
+      conds.push(
+        `(:companyId = ANY(${alias}."companyId") or :companyId = ANY(${alias}."certifierId"))`
+      );
+      params.companyId = companyId;
+    }
+    this.addTimeBounds(statFilter, alias, conds, params);
+    return [conds.join(" and "), params];
+  }
+
+  /** Investment location conditions; always limited to approved investments. */
+  private investmentLocationFilter(
+    statFilter: StatFilter | undefined,
+    companyId: number,
+    alias: string
+  ): WhereClause {
+    const conds: string[] = [];
+    const params: ObjectLiteral = {};
+    if (statFilter?.onlyMine) {
+      conds.push(`:companyId = ${alias}."fromCompanyId"`);
+      params.companyId = companyId;
+    }
+    this.addTimeBounds(statFilter, alias, conds, params);
+    conds.push(`${alias}."status" = :approvedStatus`);
+    params.approvedStatus = InvestmentStatus.APPROVED;
+    return [conds.join(" and "), params];
+  }
+
+  private addTimeBounds(
+    statFilter: StatFilter | undefined,
+    alias: string,
+    conds: string[],
+    params: ObjectLiteral
+  ) {
+    const startTime = this.toEpochMs(statFilter?.startTime, "startTime");
+    const endTime = this.toEpochMs(statFilter?.endTime, "endTime");
+    if (startTime !== undefined) {
+      conds.push(`${alias}."createdTime" >= :startTime`);
+      params.startTime = startTime;
+    }
+    if (endTime !== undefined) {
+      conds.push(`${alias}."createdTime" <= :endTime`);
+      params.endTime = endTime;
+    }
+  }
+
+  /**
+   * Runs raw SQL with `:name` parameters, converted by TypeORM to `$1, $2, ...`.
+   * A parameterised call also cannot run a second, stacked statement.
+   */
+  private async runBound(
+    repo: Repository<any>,
+    sql: string,
+    params: ObjectLiteral
+  ) {
+    const [boundSql, values] =
+      repo.manager.connection.driver.escapeQueryWithParameters(sql, params, {});
+    return repo.manager.query(boundSql, values);
+  }
+
+  // Bound filters share SQL text across different values, so a cache key
+  // must carry the parameters too.
+  private whereCacheKey([sql, params]: WhereClause): string {
+    return sql + " " + JSON.stringify(params);
   }
 
   private firstLower(lower) {
@@ -344,25 +441,27 @@ export class AggregateAPIService {
 
     console.log("Time fields", timeFields);
 
-    const whereC = this.helperService.generateWhereSQL(
-      query,
-      this.helperService.parseMongoQueryToSQLWithTable(
-        tableName,
-        abilityCondition
-      )
-    );
-
-    const timeWhere = this.helperService.generateWhereSQL(
+    const whereC = this.helperService.generateWhereClause(
       query,
       this.helperService.parseMongoQueryToSQLWithTable(
         tableName,
         abilityCondition
       ),
+      repo.metadata
+    );
+
+    const timeWhere = this.helperService.generateWhereClause(
+      query,
+      this.helperService.parseMongoQueryToSQLWithTable(
+        tableName,
+        abilityCondition
+      ),
+      repo.metadata,
       undefined,
       timeFields
     );
 
-    let queryBuild = repo.createQueryBuilder(tableName).where(whereC);
+    let queryBuild = repo.createQueryBuilder(tableName).where(...whereC);
 
     if (aggregates) {
       const selectQuery = aggregates
@@ -446,11 +545,11 @@ export class AggregateAPIService {
     const key =
       (grpByAll ? grpByAll : "") +
       " " +
-      whereC +
+      this.whereCacheKey(whereC) +
       " from " +
       tableName +
       " " +
-      timeWhere;
+      this.whereCacheKey(timeWhere);
     console.log("Stat cache key", key);
     if (statCache[key]) {
       return statCache[key];
@@ -464,7 +563,8 @@ export class AggregateAPIService {
       let maxTime = 0;
       let colTime;
       for (const tc of timeCol) {
-        const cacheKey = timeWhere + " " + tc + " from " + tableName;
+        const cacheKey =
+          this.whereCacheKey(timeWhere) + " " + tc + " from " + tableName;
         console.log("Cache key", cacheKey);
         if (lastTimeForWhere[cacheKey]) {
           console.log("Last time hit from the cache");
@@ -810,41 +910,29 @@ export class AggregateAPIService {
                 ? (stat.statFilter.onlyMine = true)
                 : (stat.statFilter = { onlyMine: true });
             }
-            const whereC = [];
-            whereC.push(`p."programmeId" != 'null'`);
-            if (stat.statFilter && stat.statFilter.onlyMine) {
-              whereC.push(
-                `(${companyId} = ANY(b."companyId") or ${companyId} = ANY(b."certifierId"))`
-              );
-            }
-            if (stat.statFilter && stat.statFilter.startTime) {
-              whereC.push(`"createdTime" >= ${stat.statFilter.startTime}`);
-            }
-            if (stat.statFilter && stat.statFilter.endTime) {
-              whereC.push(`"createdTime" <= ${stat.statFilter.endTime}`);
-            }
-
-            console.log(
-              "Query",
-              `SELECT p."programmeId" as loc, b."currentStage" as stage, count(*) AS count
-            FROM   programme b, jsonb_array_elements(b."geographicalLocationCordintes") p("programmeId")
-            ${whereC.length > 0 ? " where " : " "}
-            ${whereC.join(" and ")}
-            GROUP  BY p."programmeId", b."currentStage"`
+            const progFilter = this.programmeLocationFilter(
+              stat.statFilter,
+              companyId,
+              "b"
+            );
+            const whereC = [`p."programmeId" != 'null'`, progFilter[0]].filter(
+              Boolean
             );
 
-            const resultsProgrammeLocations = await this.programmeRepo.manager
-              .query(`SELECT p."programmeId" as loc, b."currentStage" as stage, count(*) AS count
+            const resultsProgrammeLocations = await this.runBound(
+              this.programmeRepo,
+              `SELECT p."programmeId" as loc, b."currentStage" as stage, count(*) AS count
               FROM   programme b, jsonb_array_elements(b."geographicalLocationCordintes") p("programmeId")
-              ${whereC.length > 0 ? " where " : " "}
-              ${whereC.join(" and ")}
-              GROUP  BY p."programmeId", b."currentStage"`);
+              where ${whereC.join(" and ")}
+              GROUP  BY p."programmeId", b."currentStage"`,
+              progFilter[1]
+            );
             results[key] = await this.programmeLocationDataFormatter(
               resultsProgrammeLocations,
               "stage"
             );
             results[key]["last"] = await this.getProgrammeLocationTime(
-              whereC.slice(1),
+              this.programmeLocationFilter(stat.statFilter, companyId, "programme"),
               lastTimeForWhere
             );
             break;
@@ -855,29 +943,22 @@ export class AggregateAPIService {
                 ? (stat.statFilter.onlyMine = true)
                 : (stat.statFilter = { onlyMine: true });
             }
-            const whereCW = [];
-            whereCW.push(`p."requestId" != 'null'`);
-            if (stat.statFilter && stat.statFilter.onlyMine) {
-              whereCW.push(`${companyId} = b."fromCompanyId"`);
-            }
-            if (stat.statFilter && stat.statFilter.startTime) {
-              whereCW.push(`"createdTime" >= ${stat.statFilter.startTime}`);
-            }
-            if (stat.statFilter && stat.statFilter.endTime) {
-              whereCW.push(`"createdTime" <= ${stat.statFilter.endTime}`);
-            }
-
-            whereCW.push(`status = '${InvestmentStatus.APPROVED}'`);
-
+            const invFilter = this.investmentLocationFilter(
+              stat.statFilter,
+              companyId,
+              "b"
+            );
             const query = `SELECT p."requestId" as loc, b."type" as type, count(*) AS count
             FROM  investment_view b, jsonb_array_elements(b."toGeo") p("requestId")
-            ${whereCW.length > 0 ? " where " : " "}
-            ${whereCW.join(" and ")}
+            where p."requestId" != 'null' and ${invFilter[0]}
             GROUP  BY p."requestId", b."type"`;
 
             console.log("INVESTMENT_LOCATION query", query);
-            const resultsProgrammeLocationsI =
-              await this.investmentRepo.manager.query(query);
+            const resultsProgrammeLocationsI = await this.runBound(
+              this.investmentRepo,
+              query,
+              invFilter[1]
+            );
 
             console.log("INVESTMENT_LOCATION resp", resultsProgrammeLocationsI);
             results[key] = await this.programmeLocationDataFormatter(
@@ -885,7 +966,7 @@ export class AggregateAPIService {
               "type"
             );
             results[key]["last"] = await this.getInvestmentLocationTime(
-              whereCW.slice(1),
+              this.investmentLocationFilter(stat.statFilter, companyId, "investment"),
               lastTimeForWhere
             );
             break;
@@ -1071,25 +1152,22 @@ export class AggregateAPIService {
                 ? (stat.statFilter.onlyMine = true)
                 : (stat.statFilter = { onlyMine: true });
             }
-            const whereC = [];
-            whereC.push(`p."programmeId" != 'null'`);
-            if (stat.statFilter && stat.statFilter.onlyMine) {
-              whereC.push(
-                `(${companyId} = ANY(b."companyId") or ${companyId} = ANY(b."certifierId"))`
-              );
-            }
-            if (stat.statFilter && stat.statFilter.startTime) {
-              whereC.push(`"createdTime" >= ${stat.statFilter.startTime}`);
-            }
-            if (stat.statFilter && stat.statFilter.endTime) {
-              whereC.push(`"createdTime" <= ${stat.statFilter.endTime}`);
-            }
-            const resultsProgrammeLocations = await this.programmeRepo.manager
-              .query(`SELECT p."programmeId" as loc, b."currentStage" as stage, count(*) AS count
+            const progFilter = this.programmeLocationFilter(
+              stat.statFilter,
+              companyId,
+              "b"
+            );
+            const whereC = [`p."programmeId" != 'null'`, progFilter[0]].filter(
+              Boolean
+            );
+            const resultsProgrammeLocations = await this.runBound(
+              this.programmeRepo,
+              `SELECT p."programmeId" as loc, b."currentStage" as stage, count(*) AS count
               FROM   programme b, jsonb_array_elements(b."geographicalLocationCordintes") p("programmeId")
-              ${whereC.length > 0 ? " where " : " "}
-              ${whereC.join(" and ")}
-              GROUP  BY p."programmeId", b."currentStage"`);
+              where ${whereC.join(" and ")}
+              GROUP  BY p."programmeId", b."currentStage"`,
+              progFilter[1]
+            );
             results[key] = await this.programmeLocationDataFormatter(
               resultsProgrammeLocations
             );
@@ -1156,11 +1234,11 @@ export class AggregateAPIService {
     return results;
   }
 
-  async getProgrammeLocationTime(whereC: string[], lastTimeForWhere: any) {
+  async getProgrammeLocationTime(timeWhere: WhereClause, lastTimeForWhere: any) {
     const tc = "createdTime";
     const tableName = "programme";
-    const timeWhere = whereC.join(" and ").replace(/b./g, "programme.");
-    const cacheKey = timeWhere + " " + tc + " from " + tableName;
+    const cacheKey =
+      this.whereCacheKey(timeWhere) + " " + tc + " from " + tableName;
     let colTime;
     console.log("Cache key", cacheKey);
     if (lastTimeForWhere[cacheKey]) {
@@ -1178,11 +1256,11 @@ export class AggregateAPIService {
     return colTime;
   }
 
-  async getInvestmentLocationTime(whereC: string[], lastTimeForWhere: any) {
+  async getInvestmentLocationTime(timeWhere: WhereClause, lastTimeForWhere: any) {
     const tc = "createdTime";
     const tableName = "investment";
-    const timeWhere = whereC.join(" and ").replace(/b./g, "investment.");
-    const cacheKey = timeWhere + " " + tc + " from " + tableName;
+    const cacheKey =
+      this.whereCacheKey(timeWhere) + " " + tc + " from " + tableName;
     let colTime;
     console.log("Cache key", cacheKey);
     if (lastTimeForWhere[cacheKey]) {

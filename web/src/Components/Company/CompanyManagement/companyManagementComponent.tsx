@@ -460,7 +460,7 @@ export const CompanyManagementComponent = (props: any) => {
     }
     if (sorter.columnKey !== undefined) {
       if (sorter.columnKey === 'company') {
-        setSortField('company.name');
+        setSortField('name');
       } else {
         setSortField(sorter.field);
       }

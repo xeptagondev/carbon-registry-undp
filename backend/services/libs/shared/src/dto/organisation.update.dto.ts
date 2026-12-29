@@ -11,6 +11,7 @@ import {
   IsUrl,
   MaxLength,
   ValidateIf,
+  IsInt,
 } from "class-validator";
 import { CompanyRole } from "../enum/company.role.enum";
 import { GovDepartment } from "../enum/govDep.enum";
@@ -19,6 +20,7 @@ import { IsValidProvince } from "../decorators/validProvince.decorator";
 
 export class OrganisationUpdateDto {
   @IsNotEmpty()
+  @IsInt()
   @ApiProperty()
   companyId: number;
 

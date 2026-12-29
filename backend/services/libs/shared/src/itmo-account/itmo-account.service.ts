@@ -34,8 +34,16 @@ export class ItmoAccountService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const qb = this.itmoAccountRepo.createQueryBuilder("acc");
-    const where = this.helperService.generateWhereSQL(query, abilityCondition);
-    if (where) qb.where(where);
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.itmoAccountRepo.metadata
+    );
+    const where = this.helperService.generateWhereClause(
+      query,
+      abilityCondition,
+      this.itmoAccountRepo.metadata
+    );
+    if (where[0]) qb.where(...where);
     if (query?.sort?.key) {
       qb.orderBy(
         `acc."${query.sort.key}"`,

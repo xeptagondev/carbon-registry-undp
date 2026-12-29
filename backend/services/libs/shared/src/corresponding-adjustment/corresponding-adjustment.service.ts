@@ -1148,15 +1148,17 @@ export class CorrespondingAdjustmentService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(query?.sort, this.caRepo.metadata);
     const resp = await this.caRepo
       .createQueryBuilder("ca")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "ca",
             abilityCondition
           ),
+          this.caRepo.metadata,
           "ca"
         )
       )

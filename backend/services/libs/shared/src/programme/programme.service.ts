@@ -2944,15 +2944,20 @@ export class ProgrammeService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.ndcActionViewRepo.metadata
+    );
     let queryBuilder = await this.ndcActionViewRepo
       .createQueryBuilder("ndcaction")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "ndcaction",
             abilityCondition
           ),
+          this.ndcActionViewRepo.metadata,
           "ndcaction"
         )
       );
@@ -3005,15 +3010,20 @@ export class ProgrammeService {
     queryDto.sort = queryData.sort;
     queryDto.filterBy = queryData.filterBy;
 
+    this.helperService.assertSortKey(
+      queryDto?.sort,
+      this.ndcActionViewRepo.metadata
+    );
     let queryBuilder = await this.ndcActionViewRepo
       .createQueryBuilder("ndcaction")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
           this.helperService.parseMongoQueryToSQLWithTable(
             "ndcaction",
             abilityCondition
           ),
+          this.ndcActionViewRepo.metadata,
           "ndcaction"
         )
       );
@@ -3520,15 +3530,20 @@ export class ProgrammeService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.documentViewRepo.metadata
+    );
     let resp = await this.documentViewRepo
       .createQueryBuilder("programmedocument")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programmedocument",
             abilityCondition
           ),
+          this.documentViewRepo.metadata,
           "programmedocument"
         )
       )
@@ -3747,15 +3762,20 @@ export class ProgrammeService {
       sort: undefined,
     };
 
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.programmeTransferViewRepo.metadata
+    );
     const resp = await this.programmeTransferViewRepo
       .createQueryBuilder("programme_transfer")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programme_transfer",
             abilityCondition
-          )
+          ),
+          this.programmeTransferViewRepo.metadata
         )
       )
       .orderBy(
@@ -3812,15 +3832,20 @@ export class ProgrammeService {
     abilityCondition: string,
     user: User
   ): Promise<any> {
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.programmeTransferViewRepo.metadata
+    );
     let queryBuilder = await this.programmeTransferViewRepo
       .createQueryBuilder("programme_transfer")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programme_transfer",
             abilityCondition
-          )
+          ),
+          this.programmeTransferViewRepo.metadata
         )
       );
 
@@ -3881,15 +3906,20 @@ export class ProgrammeService {
     queryDto.filterBy = queryData.filterBy;
     queryDto.sort = queryData.sort;
 
+    this.helperService.assertSortKey(
+      queryDto?.sort,
+      this.programmeTransferViewRepo.metadata
+    );
     let queryBuilder = await this.programmeTransferViewRepo
       .createQueryBuilder("programme_transfer")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programme_transfer",
             abilityCondition
-          )
+          ),
+          this.programmeTransferViewRepo.metadata
         )
       );
 
@@ -4973,15 +5003,20 @@ export class ProgrammeService {
     queryDto.sort = queryData.sort;
     queryDto.filterBy = queryData.filterBy;
 
+    this.helperService.assertSortKey(
+      queryDto?.sort,
+      this.programmeViewRepo.metadata
+    );
     let resp = await this.programmeViewRepo
       .createQueryBuilder("programme")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programme",
             abilityCondition
           ),
+          this.programmeViewRepo.metadata,
           "programme"
         )
       )
@@ -5170,15 +5205,20 @@ export class ProgrammeService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.programmeViewRepo.metadata
+    );
     let resp = await this.programmeViewRepo
       .createQueryBuilder("programme")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "programme",
             abilityCondition
           ),
+          this.programmeViewRepo.metadata,
           "programme"
         )
       )
@@ -6869,15 +6909,26 @@ export class ProgrammeService {
   };
 
   async queryInvestment(query: QueryDto, abilityCondition: any, user: User) {
+    this.helperService.assertSortKey(
+      query?.sort,
+      [
+        this.investmentViewRepo.metadata,
+        this.investmentViewRepo.manager.connection.getMetadata(Programme),
+      ]
+    );
     let queryBuilder = await this.investmentViewRepo
       .createQueryBuilder("investment")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "investment",
             abilityCondition
-          )
+          ),
+          [
+            this.investmentViewRepo.metadata,
+            this.investmentViewRepo.manager.connection.getMetadata(Programme),
+          ]
         )
       );
 
@@ -6941,15 +6992,26 @@ export class ProgrammeService {
     queryDto.filterBy = queryData.filterBy;
     queryDto.sort = queryData.sort;
 
+    this.helperService.assertSortKey(
+      queryDto?.sort,
+      [
+        this.investmentViewRepo.metadata,
+        this.investmentViewRepo.manager.connection.getMetadata(Programme),
+      ]
+    );
     let queryBuilder = await this.investmentViewRepo
       .createQueryBuilder("investment")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
           this.helperService.parseMongoQueryToSQLWithTable(
             "investment",
             abilityCondition
-          )
+          ),
+          [
+            this.investmentViewRepo.metadata,
+            this.investmentViewRepo.manager.connection.getMetadata(Programme),
+          ]
         )
       );
 

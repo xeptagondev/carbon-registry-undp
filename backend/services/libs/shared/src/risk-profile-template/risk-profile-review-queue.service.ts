@@ -107,12 +107,13 @@ export class RiskProfileReviewQueueService {
     const skip = query.size * query.page - query.size;
     const qb = this.entryRepo.createQueryBuilder(TABLE);
 
-    const where = this.helperService.generateWhereSQL(
+    const where = this.helperService.generateWhereClause(
       query,
       this.helperService.parseMongoQueryToSQLWithTable(TABLE, abilityCondition),
+      this.entryRepo.metadata,
       TABLE
     );
-    if (where) qb.where(where);
+    if (where[0]) qb.where(...where);
 
     if (query.templateId) {
       qb.andWhere(`"${TABLE}"."templateId" = :templateId`, {

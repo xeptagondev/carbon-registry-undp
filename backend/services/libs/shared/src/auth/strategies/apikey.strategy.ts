@@ -1,4 +1,4 @@
-import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
 import { HeaderAPIKeyStrategy } from "passport-headerapikey";
 import { AuthService } from "../auth.service";
@@ -9,11 +9,17 @@ export class ApiKeyStrategy extends PassportStrategy(HeaderAPIKeyStrategy, "api-
     const headerKeyApiKey = "api_key";
 
     super({ header: headerKeyApiKey, prefix: "" }, true, async (apiKey, done) => {
-      const user = this.authService.validateApiKey(apiKey);
-      if (user) {
-        done(null, user);
+      try {
+        // validateApiKey is async: without the await the Promise itself is
+        // truthy and every key would authenticate.
+        const user = await this.authService.validateApiKey(apiKey);
+        if (user) {
+          return done(null, user);
+        }
+      } catch (e) {
+        // fall through to unauthorized
       }
-      done(new UnauthorizedException(), null);
+      return done(new UnauthorizedException(), null);
     });
   }
 }

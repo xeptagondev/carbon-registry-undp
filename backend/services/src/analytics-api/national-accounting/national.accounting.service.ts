@@ -43,6 +43,10 @@ export class NationalAccountingService {
 
   async getTransactionRecords(query: QueryDto, abilityCondition: string) {
     // Query for data
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditAuditLogViewRepo.metadata
+    );
     let dataQueryBuilder = this.creditAuditLogViewRepo
       .createQueryBuilder("log")
       .select("log.id", "id")
@@ -56,12 +60,13 @@ export class NationalAccountingService {
       .addSelect("log.company", "company")
       .addSelect("log.programmeCompanyId", "programmeCompanyId")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "log",
             abilityCondition
-          )
+          ),
+          this.creditAuditLogViewRepo.metadata
         )
       )
       .orderBy(
@@ -89,12 +94,13 @@ export class NationalAccountingService {
     let countQueryBuilder = this.creditAuditLogViewRepo
       .createQueryBuilder("log")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "log",
             abilityCondition
-          )
+          ),
+          this.creditAuditLogViewRepo.metadata
         )
       );
 
@@ -105,6 +111,13 @@ export class NationalAccountingService {
   }
 
   async getRetiresByCountry(query: QueryDto, abilityCondition: string) {
+    // totalCredits / latestTime are the aggregate columns of this grouped
+    // query, mapped to SUM(...) / MAX(...) in the ORDER BY below.
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.creditAuditLogViewRepo.metadata,
+      ["totalCredits", "latestTime"]
+    );
     let dataQueryBuilder = this.creditAuditLogViewRepo
       .createQueryBuilder("log")
       .select("log.country", "country")
@@ -116,12 +129,13 @@ export class NationalAccountingService {
     // Dynamically adding additional conditions if any
     if (query.filterAnd) {
       dataQueryBuilder = dataQueryBuilder.andWhere(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "log",
             abilityCondition
-          )
+          ),
+          this.creditAuditLogViewRepo.metadata
         )
       );
     }

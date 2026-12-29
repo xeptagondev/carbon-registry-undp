@@ -45,7 +45,8 @@ describe("CompanyService", () => {
       }),
     };
     helperService = {
-      generateWhereSQL: jest.fn(),
+      generateWhereClause: jest.fn().mockReturnValue(["", {}]),
+      assertSortKey: jest.fn(),
       parseMongoQueryToSQL: jest.fn(),
     };
     // findByCompanyId(id, true) always sums this to compute the live
@@ -135,9 +136,10 @@ describe("CompanyService", () => {
       expect(query.filterAnd).toEqual([
         { key: "state", operation: "in", value: ["0", "1"] },
       ]);
-      expect(helperService.generateWhereSQL).toHaveBeenCalledWith(
+      expect(helperService.generateWhereClause).toHaveBeenCalledWith(
         query,
-        undefined
+        undefined,
+        companyRepo.metadata
       );
     });
 

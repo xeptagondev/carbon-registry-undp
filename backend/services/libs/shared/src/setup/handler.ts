@@ -94,7 +94,9 @@ export const handler: Handler = async (event) => {
           cr === CompanyRole.API && fields.length > 7 ? fields[7] : undefined
         );
       } catch (e) {
-        console.log("Fail to create user", fields[1], e);
+        // Message only: a query error carries its parameters, which include
+        // the password.
+        console.log("Fail to create user", fields[1], e?.message);
       }
     }
     return;

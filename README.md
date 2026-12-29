@@ -453,7 +453,8 @@ For contribution and licensing terms, see [Standards and License](#standards) an
   - Update [organisations.csv](./organisations.csv) file to add organisations.
   - Update [users.csv](./users.csv) file to add users.
   - When updating files keep the header and replace existing dummy data with your data.
-  - These users and companys add to the system each docker restart.
+  - The files are imported only when the national service starts with `SEED_USERS_CSV=true` (off by default). `docker-compose.yml` sets it for local development.
+  - The import is insert-only: users and organisations that already exist are left unchanged, so a restart does not reset their passwords or roles.
 - Run `docker-compose up -d --build`. This will build and start containers for following services,
   - PostgresDB container
   - National service

@@ -377,8 +377,11 @@ export class AnnualReportGen {
                     ]);
                 }
             }
-            const tranfretireqry = `SELECT * FROM public.programme_transfer WHERE ("status"='Approved' OR "status"='Recognised') AND "programmeId"= '${programmeid}'  ORDER BY "authTime" ASC`;
-            const transfertable = await this.programmeTransfer.query(tranfretireqry);
+            // Values are bound as parameters, never written into the SQL.
+            const transfertable = await this.programmeTransfer.query(
+                `SELECT * FROM public.programme_transfer WHERE ("status"='Approved' OR "status"='Recognised') AND "programmeId" = $1 ORDER BY "authTime" ASC`,
+                [programmeid]
+            );
             for (const tnrprogramme of transfertable) {
                 if(january1st*1000< tnrprogramme.txTime && tnrprogramme.txTime<december31st*1000){
                     const findprogramme = await this.programmeService.findById(tnrprogramme.programmeId)
@@ -432,7 +435,8 @@ export class AnnualReportGen {
                     if (tnrprogramme.toCompanyMeta !=null){
                         const alpha2 = tnrprogramme.toCompanyMeta.country
                         const receive = await this.CountryRepo.query(
-                        `SELECT * FROM public.country WHERE "alpha2"='${alpha2}'`,
+                        `SELECT * FROM public.country WHERE "alpha2" = $1`,
+                        [alpha2]
                         );
                         receiver = receive[0].name
                     }

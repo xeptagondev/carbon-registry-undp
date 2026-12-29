@@ -429,7 +429,8 @@ export const helperService: any = {
   // Postgres would accept them.
   parseMongoQueryToSQLWithTable: (table: string, condition: string) =>
     condition ? `${table}:${condition}` : "",
-  generateWhereSQL: (_query: any, condition: string) => condition ?? "",
+  generateWhereClause: (_query: any, condition: string) => [condition ?? "", {}],
+  assertSortKey: () => undefined,
   generateSortCol: (col: string) => `"${col}"`,
 };
 

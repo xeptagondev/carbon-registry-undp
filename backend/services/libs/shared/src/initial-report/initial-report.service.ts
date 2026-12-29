@@ -285,15 +285,20 @@ export class InitialReportService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.initialReportRepo.metadata
+    );
     const resp = await this.initialReportRepo
       .createQueryBuilder("initial_report")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "initial_report",
             abilityCondition
           ),
+          this.initialReportRepo.metadata,
           "initial_report"
         )
       )

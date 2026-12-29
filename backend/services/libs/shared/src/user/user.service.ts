@@ -27,6 +27,8 @@ import { UserUpdateDto } from "../dto/user.update.dto";
 import { PasswordUpdateDto } from "../dto/password.update.dto";
 import { BasicResponseDto } from "../dto/basic.response.dto";
 import { Role } from "../casl/role.enum";
+import { Action } from "../casl/action.enum";
+import { AppAbility } from "../casl/casl-ability.factory";
 import { nanoid } from "nanoid";
 import { API_KEY_SEPARATOR } from "../constants/constants";
 import { DataResponseDto } from "../dto/data.response.dto";
@@ -169,7 +171,8 @@ export class UserService {
   async update(
     userDto: UserUpdateDto,
     abilityCondition: string,
-    user: User
+    user: User,
+    ability?: AppAbility
   ): Promise<DataResponseDto | undefined> {
     this.logger.verbose("User update received", abilityCondition);
 
@@ -183,7 +186,7 @@ export class UserService {
       );
     }
 
-    const { id, ...update } = userDto;
+    const { id } = userDto;
     const existinguser = await this.findById(id);
     if (!existinguser) {
       throw new HttpException(
@@ -192,19 +195,74 @@ export class UserService {
       );
     }
 
+    // Explicit allowlist: never spread the request body into the UPDATE, so
+    // companyId / companyRole / apiKey / password / state cannot be mass-assigned.
+    const update: Partial<User> = {};
+    if (userDto.name !== undefined) update.name = userDto.name;
+    if (userDto.phoneNo !== undefined) update.phoneNo = userDto.phoneNo;
+
+    // role and email are privileged: only when CASL allows the field on the
+    // target user (CaslAbilityFactory forbids it on the caller's own record).
+    const target = plainToClass(User, existinguser);
+    const canField = (field: string) =>
+      !!ability && ability.can(Action.Update, target, field);
+    if (userDto.role !== undefined && userDto.role !== existinguser.role) {
+      if (!canField("role") || userDto.role === Role.Root) {
+        throw new HttpException(
+          this.helperService.formatReqMessagesString("user.userUnAUth", []),
+          HttpStatus.FORBIDDEN
+        );
+      }
+      update.role = userDto.role;
+    }
+    if (userDto.email !== undefined) {
+      const newEmail = userDto.email.toLowerCase();
+      if (newEmail !== existinguser.email?.toLowerCase()) {
+        if (!canField("email")) {
+          throw new HttpException(
+            this.helperService.formatReqMessagesString("user.userUnAUth", []),
+            HttpStatus.FORBIDDEN
+          );
+        }
+        update.email = newEmail;
+      }
+    }
+
+    // Caller's permission scope. Gates every path below, including the no-op
+    // one, because findById above is unscoped.
+    const scopedWhere = `id = :id ${
+      abilityCondition
+        ? " AND (" +
+          this.helperService.parseMongoQueryToSQL(abilityCondition) +
+          ")"
+        : ""
+    }`;
+
+    if (Object.keys(update).length === 0) {
+      // Nothing to write, but only answer with the record if the caller may
+      // update this user; otherwise the same 403 as a refused update.
+      const visible = await this.userRepo
+        .createQueryBuilder()
+        .where(scopedWhere, { id })
+        .getCount();
+      if (!visible) {
+        throw new HttpException(
+          this.helperService.formatReqMessagesString("user.userUnAUth", []),
+          HttpStatus.FORBIDDEN
+        );
+      }
+      return new DataResponseMessageDto(
+        HttpStatus.OK,
+        this.helperService.formatReqMessagesString("user.editUserSuccess", []),
+        existinguser
+      );
+    }
+
     const result = await this.userRepo
       .createQueryBuilder()
       .update(User)
       .set(update)
-      .where(
-        `id = ${id} ${
-          abilityCondition
-            ? " AND (" +
-              this.helperService.parseMongoQueryToSQL(abilityCondition) +
-              ")"
-            : ""
-        }`
-      )
+      .where(scopedWhere, { id })
       .execute()
       .catch((err: any) => {
         this.logger.error(err);
@@ -233,13 +291,14 @@ export class UserService {
     const user = await this.userRepo
       .createQueryBuilder()
       .where(
-        `id = '${id}' ${
+        `id = :id ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { id }
       )
       .addSelect(["User.password"])
       .getOne();
@@ -316,13 +375,14 @@ export class UserService {
     const user = await this.userRepo
       .createQueryBuilder()
       .where(
-        `email = '${email}' ${
+        `email = :email ${
           abilityCondition
             ? " AND (" +
               this.helperService.parseMongoQueryToSQL(abilityCondition) +
               ")"
             : ""
-        }`
+        }`,
+        { email }
       )
       .getOne();
     if (!user) {
@@ -547,10 +607,9 @@ export class UserService {
       .createQueryBuilder()
       .insert()
       .values(user)
-      .orUpdate(
-        ["password", "companyId", "companyRole", "name", "role", "phoneNo"],
-        ["email"]
-      )
+      // Insert-only: an existing user (same email) is left as it is, so the
+      // start-up CSV seed can never reset a password or role.
+      .orIgnore()
       .execute();
   }
 
@@ -1056,12 +1115,13 @@ export class UserService {
     const resp = await this.userRepo
       .createQueryBuilder("user")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             '"user"',
             abilityCondition
           ),
+          this.userRepo.metadata,
           '"user"'
         )
       )
@@ -1073,9 +1133,7 @@ export class UserService {
       )
       .orderBy(
         query?.sort?.key
-          ? this.isEnumTextSortColumn(query.sort.key)
-            ? `"user"."${query.sort.key}"::text`
-            : `"user"."${query?.sort?.key}"`
+          ? this.userSortColumn(query.sort.key)
           : `"user"."id"`,
         query?.sort?.order ? query?.sort?.order : "DESC"
       )
@@ -1114,12 +1172,13 @@ export class UserService {
     const resp = await this.userRepo
       .createQueryBuilder("user")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           queryDto,
           this.helperService.parseMongoQueryToSQLWithTable(
             '"user"',
             abilityCondition
           ),
+          this.userRepo.metadata,
           '"user"'
         )
       )
@@ -1131,9 +1190,7 @@ export class UserService {
       )
       .orderBy(
         queryDto?.sort?.key
-          ? this.isEnumTextSortColumn(queryDto.sort.key)
-            ? `"user"."${queryDto.sort.key}"::text`
-            : `"user"."${queryDto?.sort?.key}"`
+          ? this.userSortColumn(queryDto.sort.key)
           : `"user"."id"`,
         queryDto?.sort?.order ? queryDto?.sort?.order : "DESC"
       )
@@ -1214,11 +1271,12 @@ export class UserService {
     const result = await this.userRepo
       .createQueryBuilder()
       .where(
-        `id = '${userId}' ${
+        `id = :userId ${
           ability
             ? ` AND (${this.helperService.parseMongoQueryToSQL(ability)})`
             : ""
-        }`
+        }`,
+        { userId }
       )
       .getMany();
     if (result.length <= 0) {
@@ -1236,9 +1294,10 @@ export class UserService {
     } else if (result[0].role == Role.Admin) {
       const admins = await this.userRepo
         .createQueryBuilder()
-        .where(
-          `"companyId" = '${result[0].companyId}' and role = '${Role.Admin}'`
-        )
+        .where(`"companyId" = :companyId and role = :role`, {
+          companyId: result[0].companyId,
+          role: Role.Admin,
+        })
         .getMany();
       if (admins.length <= 1) {
         throw new HttpException(
@@ -1435,5 +1494,20 @@ export class UserService {
    */
   private isEnumTextSortColumn(key: string): boolean {
     return key === "role" || key === "companyRole";
+  }
+
+  /**
+   * ORDER BY expression for a users-list sort key: a visible User column
+   * (never password or apiKey, whose order would leak), or "company.name"
+   * for the joined organisation.
+   */
+  private userSortColumn(key: string): string {
+    if (key === "company.name") {
+      return `"company"."name"`;
+    }
+    this.helperService.assertColumnAllowed(key, this.userRepo.metadata);
+    return this.isEnumTextSortColumn(key)
+      ? `"user"."${key}"::text`
+      : `"user"."${key}"`;
   }
 }
