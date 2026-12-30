@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import * as fs from "fs";
 import { FileHandlerInterface } from "../file-handler/filehandler.interface";
 import { DataExportDto } from "../dto/data.export.dto";
+import { toCsvCell } from "./csv-cell";
 
 @Injectable()
 export class DataExportService {
@@ -38,7 +39,7 @@ export class DataExportService {
     });
 
     refinedData.forEach((row) => {
-      const rowValues = row.map((value) => `"${value}"`).join(",");
+      const rowValues = row.map((value) => toCsvCell(value)).join(",");
       csvContent += rowValues + "\n";
     });
 

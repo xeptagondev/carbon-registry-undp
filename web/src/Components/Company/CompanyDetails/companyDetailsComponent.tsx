@@ -1,4 +1,5 @@
 import { BankOutlined } from '@ant-design/icons';
+import { safeHref } from '../../../Utils/safeHref';
 import { Col, Card, Skeleton, Row } from 'antd';
 import './companyDetailsComponent.scss';
 import { addCommSep } from '../../../Definitions/Definitions/programme.definitions';
@@ -145,7 +146,7 @@ export const CompanyDetailsComponent = (props: any) => {
             </Col>
             <Col span={12} className="field-value ellipsis-overflow">
               {companyDetails.website ? (
-                <a target={'blank'} href={companyDetails.website}>
+                <a target={'blank'} href={safeHref(companyDetails.website)}>
                   {companyDetails.website}
                 </a>
               ) : (

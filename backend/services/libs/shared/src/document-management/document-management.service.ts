@@ -22,7 +22,8 @@ import { CompanyRole } from "../enum/company.role.enum";
 import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { CompanyService } from "../company/company.service";
 import { FileHandlerInterface } from "../file-handler/filehandler.interface";
-import { toStorageKey } from "../file-handler/storage-key";
+import { isStorageKey, toStorageKey } from "../file-handler/storage-key";
+import { isHttpUrl } from "../util/safe-link";
 import { ProjectSafeguardsService } from "../project-safeguards/project-safeguards.service";
 import { ProjectSafeguardsValidator } from "../project-safeguards/project-safeguards.validator";
 import { ProjectSafeguardsQueryService } from "../project-safeguards/project-safeguards-query.service";
@@ -1127,7 +1128,19 @@ public async uploadDocument(type: DocType, id: string, data: string) {
         // Not an upload - the client echoed back a document it was shown. Store
         // the key rather than the resolved URL it received, or re-saving a form
         // would silently replace keys with backend-specific URLs.
-        return toStorageKey(data);
+        const key = toStorageKey(data);
+        // Only our own storage keys or legacy http(s) URLs come back this way. Anything
+        // else (e.g. "javascript:alert(1)//x.pdf") would be rendered as a link.
+        if (!isStorageKey(key) && !isHttpUrl(key)) {
+          throw new HttpException(
+            this.helperService.formatReqMessagesString(
+              "project.invalidDocumentUpload",
+              []
+            ),
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        return key;
       }
       filetype = this.getFileExtension(data);
       data = data.split(",")[1];
@@ -1141,6 +1154,7 @@ public async uploadDocument(type: DocType, id: string, data: string) {
         );
       }
     } catch (Exception: any) {
+      if (Exception instanceof HttpException) throw Exception;
       throw new HttpException(
         this.helperService.formatReqMessagesString(
           "project.invalidDocumentUpload",

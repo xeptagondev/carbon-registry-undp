@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
+import { toCsvCell } from "../util/csv-cell";
 import { HelperService } from "../util/helpers.service";
 import { EntityManager, Repository } from "typeorm";
 import { CreditBlocksEntity } from "../entities/credit.blocks.entity";
@@ -411,7 +412,7 @@ export class AefReportManagementService {
       });
 
       refinedData.forEach((row) => {
-        const rowValues = row.map((value) => `"${value}"`).join(",");
+        const rowValues = row.map((value) => toCsvCell(value)).join(",");
         csvContent += rowValues + "\n";
       });
 

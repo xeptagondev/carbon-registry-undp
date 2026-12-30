@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
+import { safeHref } from '../../../Utils/safeHref';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Table, Tag } from 'antd';
@@ -265,7 +266,7 @@ const ProjectRiskSummary = ({ projectRefId }: { projectRefId?: string }) => {
               return (
                 <span key={item.evidenceId}>
                   {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">
+                    <a href={safeHref(href)} target="_blank" rel="noopener noreferrer">
                       {name}
                     </a>
                   ) : (

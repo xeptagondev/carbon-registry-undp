@@ -1,4 +1,5 @@
 import { UploadOutlined } from "@ant-design/icons";
+import { safeHref } from "../../Utils/safeHref";
 import {
   Button,
   Col,
@@ -882,7 +883,7 @@ const Assessment = (props: any) => {
                     name="assessmentDocuments"
                   >
                     <a
-                      href={assessmentViewData.document}
+                      href={safeHref(assessmentViewData.document)}
                       target="_blank"
                       rel="noopener noreferrer"
                       download

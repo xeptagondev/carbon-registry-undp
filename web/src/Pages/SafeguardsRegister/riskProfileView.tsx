@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useState } from 'react';
+import { safeHref } from '../../Utils/safeHref';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Col, Form, Row, Select, Skeleton, Tag, message } from 'antd';
@@ -207,7 +208,7 @@ const RiskProfileView = () => {
               t('safeguardsRegister:screeningDocument'),
               record?.screeningDocument?.storageKey ? (
                 <a
-                  href={record.screeningDocument.storageKey}
+                  href={safeHref(record.screeningDocument.storageKey)}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
