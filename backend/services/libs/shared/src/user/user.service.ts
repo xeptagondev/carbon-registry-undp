@@ -303,14 +303,15 @@ export class UserService {
       .addSelect(["User.password"])
       .getOne();
 
-    passwordResetDto.oldPassword = this.passwordHashService.getPasswordHash(
-      passwordResetDto.oldPassword
+    const oldPasswordMatches = await this.passwordHashService.verify(
+      passwordResetDto.oldPassword,
+      user?.password
     );
     passwordResetDto.newPassword = this.passwordHashService.getPasswordHash(
       passwordResetDto.newPassword
     );
 
-    if (!user || user.password != passwordResetDto.oldPassword) {
+    if (!user || !oldPasswordMatches) {
       throw new HttpException(
         this.helperService.formatReqMessagesString(
           "user.oldPasswordIncorrect",
@@ -593,7 +594,7 @@ export class UserService {
     }
     const user = new User();
     user.email = email;
-    user.password = password;
+    user.password = this.passwordHashService.getPasswordHash(password);
     user.companyId = company.companyId;
     user.companyRole = company.companyRole;
     user.name = name;

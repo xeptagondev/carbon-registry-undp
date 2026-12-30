@@ -29,7 +29,10 @@ export function rollUpSyncStatus(statuses: CadTrustSyncStatus[]): CadTrustSyncOv
   if (statuses.length === 0) {
     return CadTrustSyncOverallStatus.NONE;
   }
-  if (statuses.includes(CadTrustSyncStatus.FAILED)) {
+  if (
+    statuses.includes(CadTrustSyncStatus.FAILED) ||
+    statuses.includes(CadTrustSyncStatus.COMMIT_FAILED)
+  ) {
     return CadTrustSyncOverallStatus.FAILED;
   }
   if (statuses.every((status) => status === CadTrustSyncStatus.COMMITTED)) {

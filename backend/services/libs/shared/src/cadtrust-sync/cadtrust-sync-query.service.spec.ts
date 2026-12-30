@@ -6,6 +6,12 @@ import {
 } from "./cadtrust-sync-query.service";
 
 describe("rollUpSyncStatus", () => {
+  it("shows a commit failure as FAILED, so it stays visible", () => {
+    expect(
+      rollUpSyncStatus([CadTrustSyncStatus.COMMITTED, CadTrustSyncStatus.COMMIT_FAILED])
+    ).toBe(CadTrustSyncOverallStatus.FAILED);
+  });
+
   it("is NONE for no records", () => {
     expect(rollUpSyncStatus([])).toBe(CadTrustSyncOverallStatus.NONE);
   });

@@ -205,7 +205,15 @@ export class DocumentManagementService {
               );
             }
           }
-          const project = plainToClass(ProjectEntity, projectCreateDto);
+          // Only the form fields that belong on the ledger record. Copying the
+          // whole body let a caller set creditBalance, creditIssued etc.
+          // (The full form is still kept as the INF document's content.)
+          const project = plainToClass(ProjectEntity, {
+            title: projectCreateDto.title,
+            independentCertifiers: projectCreateDto.independentCertifiers,
+            sector: projectCreateDto.sector,
+            sectoralScope: projectCreateDto.sectoralScope,
+          });
           project.refId = projectRefId;
           project.projectProposalStage = ProjectProposalStage.PENDING;
           project.companyId = projectCompanyId;
@@ -2418,7 +2426,7 @@ private getFileExtension = (file: string): string => {
     return new Date(Number(epochSeconds) * 1000).toISOString().split("T")[0];
   }
 
-  async query(query: DocumentQueryDto) {
+  async query(query: DocumentQueryDto, user: User) {
     const lastDoc = await this.documentsViewEntityRepository.findOne({
       where: {
         documentType: query.documentType,
@@ -2429,7 +2437,31 @@ private getFileExtension = (file: string): string => {
       },
     });
 
+    if (lastDoc) await this.assertCanReadProjectDocuments(lastDoc.programmeId, user);
     return { data: lastDoc };
+  }
+
+  // A PD may read documents of its own projects, an IC those of projects it
+  // is assigned to; government roles read all (as for the project page).
+  private async assertCanReadProjectDocuments(projectRefId: string, user: User) {
+    const isPD = user.companyRole === CompanyRole.PROJECT_DEVELOPER;
+    const isIC = user.companyRole === CompanyRole.INDEPENDENT_CERTIFIER;
+    if (!isPD && !isIC) return;
+
+    const project = projectRefId
+      ? await this.programmeLedgerService.getProjectById(projectRefId)
+      : undefined;
+    const allowed =
+      project &&
+      (isPD
+        ? project.companyId == user.companyId
+        : (project.independentCertifiers ?? []).map(Number).includes(user.companyId));
+    if (!allowed) {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("project.unauthorized", []),
+        HttpStatus.UNAUTHORIZED
+      );
+    }
   }
 
   async queryAll(programmeId: string) {

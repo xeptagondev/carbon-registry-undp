@@ -91,7 +91,12 @@ export class CadTrustReconcileHandler extends CadTrustSyncHandler {
       }
 
       const client = this.cadTrustV2Service.getClient();
-      if (await client.staging.hasUncommittedStagedRows()) {
+      // Also when only COMMIT_FAILED rows are owed: if the node shows nothing uncommitted,
+      // another commit already published them and the commit handler marks them committed.
+      if (
+        (await client.staging.hasUncommittedStagedRows()) ||
+        (await this.syncRecords.hasCommitOwed())
+      ) {
         this.logger.log("CAD Trust reconcile: retrying a commit for a staged-but-uncommitted batch");
         await this.commitHandler.handle();
       }

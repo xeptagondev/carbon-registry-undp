@@ -54,6 +54,6 @@ export class DocumentManagementController {
   )
   @Post("query")
   async query(@Body() query: DocumentQueryDto, @Request() req) {
-    return await this.documentManagementService.query(query);
+    return await this.documentManagementService.query(query, req.user);
   }
 }

@@ -272,14 +272,19 @@ sync via full-replace `stageUpdate` thereafter — see `CadTrustCreditResourceSe
 `CadTrustCreditUnitMapper`'s class doc.
 
 **A FAILED record that still has a CAD Trust id is never re-created.** A COMMITTED record whose later
-update or commit fails is flipped to FAILED with its `cadTrustId` intact (`markFailed`,
-`markAllStagedAsFailed`). Treating that as "never created" made the retry `POST` a second record and
+update fails is flipped to FAILED with its `cadTrustId` intact (`markFailed`). Treating that as "never created" made the retry `POST` a second record and
 overwrite the stored id, leaving the original stale — e.g. a partial split's retained parent unit kept
 its full range while a duplicate appeared for the shrunken one, and a re-created project reset to an
 earlier status. Before any create, `CadTrustProjectResourceService.existsOnCadTrust` looks the stored id
 up on the node: found → update in place (`ensureProject`, `ensureUnitUpdate`) or mark committed
 (`existingSync`'s create-once resources); 404 → the normal orphan-adopt/create path; any other error →
 do nothing this pass and leave the row FAILED for the next reconcile.
+
+**A failed commit is COMMIT_FAILED, not FAILED.** When the commit itself fails, every row waiting on
+the node is marked COMMIT_FAILED (`markAllStagedAsFailed`). Those records are still staged, so they
+are treated like STAGED: never re-staged (that published duplicates), and the next successful commit,
+normally reconcile's commit retry, flips them to COMMITTED. Consecutive commit failures keep raising
+`attemptCount` for the stuck-commit warning. The UI shows them as failed.
 
 **A rejected or cancelled retirement/ITMO-authorization request never reaches CAD Trust** —
 `handleTransactionRecords`'s own `RETIRE`/`ITMO_AUTH` branches only call `enqueueUnitUpdate` inside

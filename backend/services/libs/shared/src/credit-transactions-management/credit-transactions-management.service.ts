@@ -1624,15 +1624,7 @@ export class CreditTransactionsManagementService {
     abilityCondition: string,
     user: User
   ): Promise<DataListResponseDto> {
-    if (user.companyRole == CompanyRole.PROJECT_DEVELOPER) {
-      const ownTransfers: FilterEntry[] = [
-        { key: "senderId", value: user.companyId, operation: "=" },
-        { key: "recieverId", value: user.companyId, operation: "=" },
-      ];
-      query.filterOr
-        ? query.filterOr.push(...ownTransfers)
-        : (query.filterOr = ownTransfers);
-    } else if (user.companyRole == CompanyRole.INDEPENDENT_CERTIFIER) {
+    if (user.companyRole == CompanyRole.INDEPENDENT_CERTIFIER) {
       throw new HttpException(
         this.helperService.formatReqMessagesString(
           "creditTransaction.unauthorized",
@@ -1645,13 +1637,23 @@ export class CreditTransactionsManagementService {
       query?.sort,
       this.creditBlockTransfersViewEntityRepository.metadata
     );
-    const resp = await this.creditBlockTransfersViewEntityRepository
-      .createQueryBuilder("creditTx")
-      .where(...this.helperService.generateWhereClause(
-        query,
-        abilityCondition,
-        this.creditBlockTransfersViewEntityRepository.metadata
-      ))
+    const [whereSql, whereParams] = this.helperService.generateWhereClause(
+      query,
+      abilityCondition,
+      this.creditBlockTransfersViewEntityRepository.metadata
+    );
+    const qb = this.creditBlockTransfersViewEntityRepository.createQueryBuilder("creditTx");
+    if (whereSql) qb.where(`(${whereSql})`, whereParams);
+    if (user.companyRole == CompanyRole.PROJECT_DEVELOPER) {
+      // A PD sees only transfers it sent or received. Kept as its own AND
+      // group: merged into the client's filterOr, one extra OR term from the
+      // client would match every transfer.
+      qb.andWhere(
+        `("creditTx"."senderId" = :ownCompanyId OR "creditTx"."recieverId" = :ownCompanyId)`,
+        { ownCompanyId: user.companyId }
+      );
+    }
+    const resp = await qb
       .orderBy(
         query?.sort?.key === "id"
           ? this.idNumericExpr("creditTx")

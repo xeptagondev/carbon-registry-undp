@@ -30,7 +30,7 @@ describe("UserService bound queries (C5)", () => {
       { verbose: jest.fn(), error: jest.fn() } as any, // logger
       {} as any, helperService, {} as any, {} as any, {} as any, {} as any,
       {} as any, {} as any, {} as any, {} as any,
-      { getPasswordHash: (p: string) => p } as any, // passwordHashService
+      { getPasswordHash: (p: string) => p, verify: async (p: string, s: string) => p === s } as any, // passwordHashService
       {} as any, {} as any
     );
   });

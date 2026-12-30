@@ -39,8 +39,11 @@ export class AuthService {
     const user = await this.userService.getUserCredentials(
       email?.toLowerCase()
     );
-    password = this.passwordHashService.getPasswordHash(password);
-    if (user && user.password === password && !user.isPending) {
+    if (
+      user &&
+      !user.isPending &&
+      (await this.passwordHashService.verify(password, user.password))
+    ) {
       const { password, ...result } = user;
       return result;
     }

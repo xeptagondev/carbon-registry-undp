@@ -82,25 +82,16 @@ export class PgSqlLedgerService implements LedgerDBInterface {
     }
   }
 
-  private async executeTxn<TM>(
+  // Runs the queries on a client whose transaction is already open.
+  private async runQueries(
     client: Client,
     queries: { [key: string]: TxElement }
   ): Promise<{ [key: string]: QueryResult }> {
-    try {
-      const responses = {};
-      await client.query("BEGIN");
-      for (const k in queries) {
-        const c = queries[k];
-        const resp = await client.query(c.sql, c.params);
-        responses[k] = resp;
-      }
-      await client.query("COMMIT");
-      return responses;
-    } catch (e) {
-      console.log("Error", e);
-      await client.query("ROLLBACK");
-      throw e;
+    const responses = {};
+    for (const k in queries) {
+      responses[k] = await client.query(queries[k].sql, queries[k].params);
     }
+    return responses;
   }
 
   public async createTable(tableName?: string): Promise<void> {
@@ -272,6 +263,24 @@ export class PgSqlLedgerService implements LedgerDBInterface {
     let updateResults = {};
     const client = await this.dbCon.connect();
     try {
+      // Read, process and write in one transaction, holding a lock on each
+      // table read. Rows are append-only, so without the lock two concurrent
+      // calls could both read the same balance and both write (double spend).
+      // Locks are taken in sorted order (no deadlock) and freed on COMMIT.
+      await client.query("BEGIN");
+      const lockedTables = [
+        ...new Set(
+          Object.keys(getQueries).map((t) =>
+            t.replace("history(", "").replace(")", "")
+          )
+        ),
+      ].sort();
+      for (const table of lockedTables) {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `ledger:${table}`,
+        ]);
+      }
+
       const getTxElements = {};
       for (const t in getQueries) {
         if (getQueries.hasOwnProperty(t)) {
@@ -324,7 +333,7 @@ export class PgSqlLedgerService implements LedgerDBInterface {
           };
         }
       }
-      const list = await this.executeTxn(client, getTxElements);
+      const list = await this.runQueries(client, getTxElements);
 
       const mapped = {};
       for (const el in list) {
@@ -372,7 +381,7 @@ export class PgSqlLedgerService implements LedgerDBInterface {
           }
         }
 
-        const obj = await this.executeTxn(client, updateGetElements);
+        const obj = await this.runQueries(client, updateGetElements);
         const updatingObj = {};
         for (const el in obj) {
           updatingObj[el] = obj[el]?.rows.map((e) => e.data);
@@ -416,7 +425,11 @@ export class PgSqlLedgerService implements LedgerDBInterface {
           };
         }
       }
-      updateResults = await this.executeTxn(client, updateTxElements);
+      updateResults = await this.runQueries(client, updateTxElements);
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
     } finally {
       client.release();
     }

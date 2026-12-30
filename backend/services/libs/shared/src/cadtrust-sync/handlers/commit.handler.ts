@@ -86,11 +86,11 @@ export class CadTrustCommitHandler extends CadTrustSyncHandler {
       );
     } catch (error) {
       // Must not rethrow — see CadTrustSyncHandler. The staged records are marked
-      // failed so they are visible, but they remain staged on the node and a
-      // later commit will still pick them up.
+      // COMMIT_FAILED so they are visible; they remain staged on the node, are never
+      // re-staged, and a later commit publishes them.
       const failed = await this.syncRecords.markAllStagedAsFailed(error);
       this.logger.error(
-        `CAD Trust commit failed; marked ${failed} staged sync record(s) failed. ` +
+        `CAD Trust commit failed; marked ${failed} staged sync record(s) COMMIT_FAILED. ` +
           `The records are still staged on the node and a later commit will include them.`,
         error
       );

@@ -56,8 +56,53 @@ export class ProjectManagementService {
     private readonly auditLogService: AuditLogsService
   ) {}
 
-  async getLogs(refId: string) {
+  async getLogs(refId: string, user: User) {
+    if (!refId) {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("Project ID is required", []),
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    // Same visibility as the project page: a PD sees only its own projects,
+    // an IC only those it certifies.
+    await this.findVisibleProject(refId, user);
     return await this.auditLogService.getLogs(refId);
+  }
+
+  // Loads a project and throws unless the caller may see it.
+  private async findVisibleProject(refId: string, user: User) {
+    const project = await this.projectDetailsViewRepo
+      .createQueryBuilder("project")
+      .where("project.refId = :refId", { refId })
+      .getOne();
+    if (!project)
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("Project not found", []),
+        HttpStatus.NOT_FOUND
+      );
+    if (user.companyRole == CompanyRole.PROJECT_DEVELOPER) {
+      if (project.company.companyId != user.companyId) {
+        throw new HttpException(
+          this.helperService.formatReqMessagesString(
+            "project.unauthorized",
+            []
+          ),
+          HttpStatus.UNAUTHORIZED
+        );
+      }
+    } else if (user.companyRole == CompanyRole.INDEPENDENT_CERTIFIER) {
+      const numberArray = project.certifierId.map((item) => Number(item));
+      if (!numberArray.includes(user.companyId)) {
+        throw new HttpException(
+          this.helperService.formatReqMessagesString(
+            "project.unauthorized",
+            []
+          ),
+          HttpStatus.UNAUTHORIZED
+        );
+      }
+    }
+    return project;
   }
 
   private applyProjectVisibilityScope(query: QueryDto, user: User): void {
@@ -199,37 +244,7 @@ export class ProjectManagementService {
         HttpStatus.INTERNAL_SERVER_ERROR
       );
 
-    const project = await this.projectDetailsViewRepo
-      .createQueryBuilder("project")
-      .where("project.refId = :programmeId", { programmeId })
-      .getOne();
-    if (!project)
-      throw new HttpException(
-        this.helperService.formatReqMessagesString("Project not found", []),
-        HttpStatus.NOT_FOUND
-      );
-    if (user.companyRole == CompanyRole.PROJECT_DEVELOPER) {
-      if (project.company.companyId != user.companyId) {
-        throw new HttpException(
-          this.helperService.formatReqMessagesString(
-            "project.unauthorized",
-            []
-          ),
-          HttpStatus.UNAUTHORIZED
-        );
-      }
-    } else if (user.companyRole == CompanyRole.INDEPENDENT_CERTIFIER) {
-      const numberArray = project.certifierId.map((item) => Number(item));
-      if (!numberArray.includes(user.companyId)) {
-        throw new HttpException(
-          this.helperService.formatReqMessagesString(
-            "project.unauthorized",
-            []
-          ),
-          HttpStatus.UNAUTHORIZED
-        );
-      }
-    }
+    const project = await this.findVisibleProject(programmeId, user);
 
     const allDocuments = await this.documentManagementService.queryAll(
       programmeId

@@ -25,7 +25,8 @@ describe("PgSqlLedgerService ArrayIn binding", () => {
     service.logger = { log: jest.fn(), error: jest.fn(), debug: jest.fn(), verbose: jest.fn(), warn: jest.fn() };
   });
 
-  const selects = () => calls.filter(([sql]) => /^select|^SELECT/.test(sql.trim()));
+  const selects = () =>
+    calls.filter(([sql]) => /^select/i.test(sql.trim()) && !sql.includes("pg_advisory"));
 
   it("binds the containment document as a jsonb parameter", async () => {
     await service.getAndUpdateTx(

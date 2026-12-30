@@ -25,7 +25,9 @@ describe("UserService.createUserWithPassword (C1)", () => {
       {} as any,
       { get: jest.fn().mockReturnValue("NG") } as any,
       {} as any, {} as any, companyService, {} as any, {} as any, {} as any,
-      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any
+      {} as any, {} as any, {} as any,
+      { getPasswordHash: (p: string) => `hashed:${p}` } as any, // passwordHashService
+      {} as any, {} as any
     );
 
     await service.createUserWithPassword(
@@ -41,6 +43,8 @@ describe("UserService.createUserWithPassword (C1)", () => {
 
     expect(qb.orIgnore).toHaveBeenCalled();
     expect(qb.orUpdate).not.toHaveBeenCalled();
+    // Stored through the hash service like every other password (H1).
+    expect(qb.values).toHaveBeenCalledWith(expect.objectContaining({ password: "hashed:123" }));
     expect(qb.execute).toHaveBeenCalled();
   });
 });
