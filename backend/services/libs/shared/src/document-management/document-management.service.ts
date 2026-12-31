@@ -22,7 +22,8 @@ import { CompanyRole } from "../enum/company.role.enum";
 import { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { CompanyService } from "../company/company.service";
 import { FileHandlerInterface } from "../file-handler/filehandler.interface";
-import { toStorageKey } from "../file-handler/storage-key";
+import { isStorageKey, toStorageKey } from "../file-handler/storage-key";
+import { isHttpUrl } from "../util/safe-link";
 import { ProjectSafeguardsService } from "../project-safeguards/project-safeguards.service";
 import { ProjectSafeguardsValidator } from "../project-safeguards/project-safeguards.validator";
 import { ProjectSafeguardsQueryService } from "../project-safeguards/project-safeguards-query.service";
@@ -205,7 +206,15 @@ export class DocumentManagementService {
               );
             }
           }
-          const project = plainToClass(ProjectEntity, projectCreateDto);
+          // Only the form fields that belong on the ledger record. Copying the
+          // whole body let a caller set creditBalance, creditIssued etc.
+          // (The full form is still kept as the INF document's content.)
+          const project = plainToClass(ProjectEntity, {
+            title: projectCreateDto.title,
+            independentCertifiers: projectCreateDto.independentCertifiers,
+            sector: projectCreateDto.sector,
+            sectoralScope: projectCreateDto.sectoralScope,
+          });
           project.refId = projectRefId;
           project.projectProposalStage = ProjectProposalStage.PENDING;
           project.companyId = projectCompanyId;
@@ -1119,7 +1128,19 @@ public async uploadDocument(type: DocType, id: string, data: string) {
         // Not an upload - the client echoed back a document it was shown. Store
         // the key rather than the resolved URL it received, or re-saving a form
         // would silently replace keys with backend-specific URLs.
-        return toStorageKey(data);
+        const key = toStorageKey(data);
+        // Only our own storage keys or legacy http(s) URLs come back this way. Anything
+        // else (e.g. "javascript:alert(1)//x.pdf") would be rendered as a link.
+        if (!isStorageKey(key) && !isHttpUrl(key)) {
+          throw new HttpException(
+            this.helperService.formatReqMessagesString(
+              "project.invalidDocumentUpload",
+              []
+            ),
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        return key;
       }
       filetype = this.getFileExtension(data);
       data = data.split(",")[1];
@@ -1133,6 +1154,7 @@ public async uploadDocument(type: DocType, id: string, data: string) {
         );
       }
     } catch (Exception: any) {
+      if (Exception instanceof HttpException) throw Exception;
       throw new HttpException(
         this.helperService.formatReqMessagesString(
           "project.invalidDocumentUpload",
@@ -2418,7 +2440,7 @@ private getFileExtension = (file: string): string => {
     return new Date(Number(epochSeconds) * 1000).toISOString().split("T")[0];
   }
 
-  async query(query: DocumentQueryDto) {
+  async query(query: DocumentQueryDto, user: User) {
     const lastDoc = await this.documentsViewEntityRepository.findOne({
       where: {
         documentType: query.documentType,
@@ -2429,7 +2451,31 @@ private getFileExtension = (file: string): string => {
       },
     });
 
+    if (lastDoc) await this.assertCanReadProjectDocuments(lastDoc.programmeId, user);
     return { data: lastDoc };
+  }
+
+  // A PD may read documents of its own projects, an IC those of projects it
+  // is assigned to; government roles read all (as for the project page).
+  private async assertCanReadProjectDocuments(projectRefId: string, user: User) {
+    const isPD = user.companyRole === CompanyRole.PROJECT_DEVELOPER;
+    const isIC = user.companyRole === CompanyRole.INDEPENDENT_CERTIFIER;
+    if (!isPD && !isIC) return;
+
+    const project = projectRefId
+      ? await this.programmeLedgerService.getProjectById(projectRefId)
+      : undefined;
+    const allowed =
+      project &&
+      (isPD
+        ? project.companyId == user.companyId
+        : (project.independentCertifiers ?? []).map(Number).includes(user.companyId));
+    if (!allowed) {
+      throw new HttpException(
+        this.helperService.formatReqMessagesString("project.unauthorized", []),
+        HttpStatus.UNAUTHORIZED
+      );
+    }
   }
 
   async queryAll(programmeId: string) {

@@ -122,11 +122,18 @@ export const PoliciesGuardEx = (
       if (injectQuery) {
         context.switchToHttp().getRequest()["ability"] = ability;
 
-        const mongoQuery = JSON.stringify(
-          rulesToQuery(ability, action, subject, (rule) => {
-            return rule.inverted ? { $not: rule.conditions } : rule.conditions;
-          })
-        );
+        const query = rulesToQuery(ability, action, subject, (rule) => {
+          return rule.inverted ? { $not: rule.conditions } : rule.conditions;
+        });
+        // null means CASL grants no access at all. Without this check it became
+        // the string "null", no abilityCondition was set, and services read
+        // that as "no filter" and returned every row.
+        if (query === null) {
+          throw new ForbiddenException(
+            this.helperService.formatReqMessagesString("user.userUnAUth", [])
+          );
+        }
+        const mongoQuery = JSON.stringify(query);
 
         if (
           mongoQuery &&

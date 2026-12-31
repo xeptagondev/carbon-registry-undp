@@ -3,6 +3,9 @@
 #
 # Prereqs:
 #   - podman-compose stack running (db, national, replicator, web)
+#   - seed users present: docker-compose.yml starts national with
+#     SEED_USERS_CSV=true, which imports scripts/seed-data/*.csv (the
+#     palinda+...@xeptagon.com accounts with password 123 used below)
 #   - demo data tables truncated; users/companies/regions preserved.
 #     See README in docs/testing/e2e-coverage.md for the wipe procedure.
 #

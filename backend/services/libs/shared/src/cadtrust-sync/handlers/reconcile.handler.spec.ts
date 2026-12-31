@@ -37,6 +37,7 @@ function buildHandler(
     failedRefIds?: string[];
     failedCreditBlockIds?: string[];
     hasUncommittedStagedRows?: boolean;
+    hasCommitOwed?: boolean;
     ledgerProjects?: Record<string, any>;
     infContent?: any;
     ensureStakeholder?: jest.Mock;
@@ -57,6 +58,7 @@ function buildHandler(
   } = {}
 ) {
   const syncRecords = {
+    hasCommitOwed: jest.fn(async () => overrides.hasCommitOwed ?? false),
     findFailedProjectRefIds: jest.fn(async () => overrides.failedRefIds ?? []),
     findFailedCreditBlockIds: jest.fn(async () => overrides.failedCreditBlockIds ?? []),
     findFailedSnapshotRecords: jest.fn(async () => overrides.failedSnapshotRecords ?? []),
@@ -146,6 +148,16 @@ describe("CadTrustReconcileHandler", () => {
 
   it("retries the commit when the node still has an uncommitted staged batch", async () => {
     const { handler, commitHandler } = buildHandler({ hasUncommittedStagedRows: true });
+
+    await handler.handle();
+
+    expect(commitHandler.handle).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the commit handler when only COMMIT_FAILED records are owed, even if the node shows nothing uncommitted", async () => {
+    // e.g. another commit on a shared node already published them: the commit handler's
+    // "nothing staged" path then marks them COMMITTED instead of leaving them failed.
+    const { handler, commitHandler } = buildHandler({ hasCommitOwed: true });
 
     await handler.handle();
 

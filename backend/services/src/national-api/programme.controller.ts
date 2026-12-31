@@ -171,8 +171,8 @@ export class ProgrammeController {
     PoliciesGuardEx(true, Action.Update, Programme)
   )
   @Post("updateConfigs")
-  async updateConfigs(@Body() config: ConstantUpdateDto) {
-    return this.programmeService.updateCustomConstants(config.type, config);
+  async updateConfigs(@Body() config: ConstantUpdateDto, @Request() req) {
+    return this.programmeService.updateCustomConstants(config.type, config, req.user);
   }
 
   @ApiBearerAuth()
@@ -182,7 +182,7 @@ export class ProgrammeController {
   )
   @Put("authorize")
   async programmeApprove(@Body() body: ProgrammeApprove, @Request() req) {
-    return this.programmeService.authorizeProgramme(body, req.user);
+    return this.programmeService.authorizeProgramme(body, req.user, undefined, req.ability);
   }
 
   @ApiBearerAuth()
@@ -192,7 +192,7 @@ export class ProgrammeController {
   )
   @Put("issue")
   async programmeIssue(@Body() body: ProgrammeMitigationIssue, @Request() req) {
-    return this.programmeService.issueProgrammeCredit(body, req.user);
+    return this.programmeService.issueProgrammeCredit(body, req.user, req.ability);
   }
 
   @ApiBearerAuth()
@@ -202,7 +202,7 @@ export class ProgrammeController {
   )
   @Put("reject")
   async programmeReject(@Body() body: ProgrammeReject, @Request() req) {
-    return this.programmeService.rejectProgramme(body, req.user);
+    return this.programmeService.rejectProgramme(body, req.user, req.ability);
   }
 
   @ApiBearerAuth()

@@ -16,7 +16,7 @@ import { Company } from "../entities/company.entity";
 import { DocumentEntity } from "../entities/document.entity";
 import { CadTrustLocalEntityType } from "../enum/cadtrust.local.entity.type.enum";
 import { CadTrustResourceType } from "../enum/cadtrust.resource.type.enum";
-import { CadTrustSyncStatus } from "../enum/cadtrust.sync.status.enum";
+import { CadTrustSyncStatus, isStagedOnNode } from "../enum/cadtrust.sync.status.enum";
 import { DocumentTypeEnum } from "../enum/document.type.enum";
 import {
   CadTrustProjectCreateSnapshot,
@@ -112,7 +112,7 @@ export class CadTrustProjectResourceService {
     if (existing?.syncStatus === CadTrustSyncStatus.COMMITTED) {
       return { cadTrustId: existing.cadTrustId, commitOwed: false };
     }
-    if (existing?.syncStatus === CadTrustSyncStatus.STAGED) {
+    if (isStagedOnNode(existing?.syncStatus)) {
       // Staged on a previous run whose commit never went through. Don't re-stage — that would
       // duplicate the record on the node — just signal that a commit is still owed.
       this.logger.log(`${label} is already staged but not yet committed; retrying the commit.`);

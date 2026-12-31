@@ -42,12 +42,22 @@ export function toCsv<T extends Record<string, unknown>>(
   return `${bom ? '﻿' : ''}${lines.join(newline)}${newline}`;
 }
 
+// Spreadsheet apps treat a cell starting with = + - @ (or tab / CR) as a formula, so a
+// user-entered value such as =HYPERLINK(...) would run when the export is opened. Such
+// text gets a leading ' to show as text. Plain numbers, negative ones included, are kept.
+// (Kept local rather than imported from @app/shared, so this library stays liftable.)
+const FORMULA_START = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/;
+
 function escapeCell(value: CellValue, delimiter: string): string {
   if (value === null || value === undefined) {
     return '';
   }
 
-  const text = String(value);
+  let text = String(value);
+  if (typeof value === 'string' && FORMULA_START.test(text) && !PLAIN_NUMBER.test(text)) {
+    text = `'${text}`;
+  }
   const needsQuoting =
     text.includes(delimiter) || text.includes('"') || text.includes('\n') || text.includes('\r');
 

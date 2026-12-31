@@ -22,30 +22,20 @@ export const projectActivityMapDataToFields = (vals: any) => {
   //console.log('--------vals---------', vals);
   if (vals === undefined) return;
 
-  const firstLocation =
-    vals?.locationDetailsOfProjectActivity &&
-    vals?.locationDetailsOfProjectActivity?.length > 0
-      ? vals?.locationDetailsOfProjectActivity.shift()
-      : undefined;
+  // Not shift(): that removed the first location from the caller's response object too.
+  const [firstLocation, ...otherLocations] =
+    vals?.locationDetailsOfProjectActivity ?? [];
   //console.log('------first location-----------', firstLocation);
   const tempVals = {
     ...vals,
     ...firstLocation,
     optionalImages: mapBase64ToFields(firstLocation?.additionalDocuments),
-    extraLocations: (function () {
-      const locations = vals?.locationDetailsOfProjectActivity;
-      let tempExtraLocations: any[] = [];
-      if (locations !== 0 && locations.length > 0) {
-        tempExtraLocations = locations.map((location: any) => {
-          const tempObj = {
-            ...location,
-            optionalImages: mapBase64ToFields(location?.additionalDocuments),
-          };
-          return tempObj;
-        });
-      }
-      return tempExtraLocations;
-    })(),
+    // uploadImages is the extra-location upload field in ProjectActivityStep. Mapping the
+    // files to optionalImages left that field empty, so they never showed or re-saved.
+    extraLocations: otherLocations.map((location: any) => ({
+      ...location,
+      uploadImages: mapBase64ToFields(location?.additionalDocuments),
+    })),
     // locationDetails:
     //   vals?.locationofProjectActivity &&
     //   vals.locationofProjectActivity.map((item: any) => {

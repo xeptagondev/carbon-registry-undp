@@ -189,21 +189,17 @@ export class CertifierScrapeService implements ImporterInterface {
       //   }}
       if (!c) {
         const emailcheck = "nce.digital+" + intial + "@undp.org";
-        const qry0 =
-          'SELECT "email" FROM "company" WHERE "email" LIKE ' +
-          "'%" +
-          emailcheck +
-          "%'" +
-          "";
-        const u = await this.companyRepo.query(qry0);
+        // Values scraped from the external certifier list are bound as
+        // parameters, never concatenated into the SQL.
+        const u = await this.companyRepo.query(
+          'SELECT "email" FROM "company" WHERE "email" LIKE $1',
+          [`%${emailcheck}%`]
+        );
         if (u.length > 0) {
-          const qry =
-            'SELECT "email" FROM "company" WHERE "email" LIKE ' +
-            "'%" +
-            intial +
-            "%'" +
-            ' ORDER BY "email" DESC LIMIT 1';
-          const existemails = await this.companyRepo.query(qry);
+          const existemails = await this.companyRepo.query(
+            'SELECT "email" FROM "company" WHERE "email" LIKE $1 ORDER BY "email" DESC LIMIT 1',
+            [`%${intial}%`]
+          );
           if (existemails.length > 0) {
             const existinitial = existemails[0].email.match(/\+(.*)@/);
             const existsuf = String(existinitial[1].split("_").pop());

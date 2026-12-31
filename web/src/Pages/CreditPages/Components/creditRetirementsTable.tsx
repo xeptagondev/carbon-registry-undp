@@ -158,7 +158,7 @@ export const CreditRetirementsTableComponent = (props: any) => {
 
     if (checkBoxOptions && checkBoxOptions?.length > 0) {
       filter.push({
-        key: 'creditTx"."status',
+        key: 'status',
         operation: "in",
         value: checkBoxOptions,
       });

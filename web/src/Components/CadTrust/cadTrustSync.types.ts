@@ -7,7 +7,7 @@ export type CadTrustSyncOverallStatus =
   | 'SYNCED'
   | 'FAILED';
 
-export type CadTrustSyncStatus = 'PENDING' | 'STAGED' | 'COMMITTED' | 'FAILED';
+export type CadTrustSyncStatus = 'PENDING' | 'STAGED' | 'COMMITTED' | 'FAILED' | 'COMMIT_FAILED';
 
 export type CadTrustLocalEntityType =
   | 'PROJECT'

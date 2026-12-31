@@ -8,7 +8,10 @@ import {
   Query,
   Delete,
   Put,
+  ParseIntPipe,
+  BadRequestException,
 } from "@nestjs/common";
+import { isEmail } from "class-validator";
 
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ApiKeyJwtAuthGuard } from "@app/shared/auth/guards/api-jwt-key.guard";
@@ -69,7 +72,12 @@ export class UserController {
   @Put("update")
   updateUser(@Body() user: UserUpdateDto, @Request() req) {
     global.baseUrl = `${req.protocol}://${req.get("Host")}`;
-    return this.userService.update(user, req.abilityCondition, req.user);
+    return this.userService.update(
+      user,
+      req.abilityCondition,
+      req.user,
+      req.ability
+    );
   }
 
   @ApiBearerAuth()
@@ -89,6 +97,10 @@ export class UserController {
   // @CheckPolicies((ability, body) => ability.can(Action.Update, Object.assign(new User(), body)))
   @Put("regenerateApiKey")
   resetApiKey(@Query("email") email: string, @Request() req) {
+    // Must be a single email address.
+    if (typeof email !== "string" || !isEmail(email)) {
+      throw new BadRequestException("email must be a valid email address");
+    }
     return this.userService.regenerateApiKey(email, req.abilityCondition);
   }
 
@@ -114,7 +126,7 @@ export class UserController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, PoliciesGuardEx(true, Action.Delete, User))
   @Delete("delete")
-  deleteUser(@Query("userId") userId: number, @Request() req) {
+  deleteUser(@Query("userId", ParseIntPipe) userId: number, @Request() req) {
     return this.userService.delete(userId, req.abilityCondition, req.user);
   }
 }

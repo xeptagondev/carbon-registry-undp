@@ -31,6 +31,10 @@ ENV VITE_APP_MAP_TYPE $VITE_APP_MAP_TYPE
 ARG VITE_APP_ENABLE_REGISTRATION
 ENV VITE_APP_ENABLE_REGISTRATION $VITE_APP_ENABLE_REGISTRATION
 
+# Hotjar site id. Unset = Hotjar off.
+ARG VITE_APP_HOTJAR_ID
+ENV VITE_APP_HOTJAR_ID $VITE_APP_HOTJAR_ID
+
 # Build the app
 RUN CI=false yarn build
 
@@ -41,6 +45,11 @@ COPY --from=build /app/dist /usr/share/nginx/html
 COPY ./web/docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 COPY ./web/nginx.conf /etc/nginx/conf.d/default.conf
+# Without Hotjar, drop its hosts from the CSP so it allows no unused third party.
+ARG VITE_APP_HOTJAR_ID
+RUN if [ -z "$VITE_APP_HOTJAR_ID" ]; then \
+      sed -i -e 's| https://\*\.hotjar\.com||g' -e 's| wss://\*\.hotjar\.com||g' /etc/nginx/conf.d/default.conf; \
+    fi
 
 EXPOSE $PORT
 CMD ["nginx", "-g", "daemon off;"]

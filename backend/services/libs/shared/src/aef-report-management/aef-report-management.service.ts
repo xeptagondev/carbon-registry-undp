@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
+import { toCsvCell } from "../util/csv-cell";
 import { HelperService } from "../util/helpers.service";
 import { EntityManager, Repository } from "typeorm";
 import { CreditBlocksEntity } from "../entities/credit.blocks.entity";
@@ -194,9 +195,17 @@ export class AefReportManagementService {
         HttpStatus.UNAUTHORIZED
       );
     }
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.aefActionsTableEntityRepository.metadata
+    );
     const resp = await this.aefActionsTableEntityRepository
       .createQueryBuilder("aefRecord")
-      .where(this.helperService.generateWhereSQL(query, abilityCondition))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        abilityCondition,
+        this.aefActionsTableEntityRepository.metadata
+      ))
       .orderBy(
         query?.sort?.key && `"${query?.sort?.key}"`,
         query?.sort?.order,
@@ -403,7 +412,7 @@ export class AefReportManagementService {
       });
 
       refinedData.forEach((row) => {
-        const rowValues = row.map((value) => `"${value}"`).join(",");
+        const rowValues = row.map((value) => toCsvCell(value)).join(",");
         csvContent += rowValues + "\n";
       });
 

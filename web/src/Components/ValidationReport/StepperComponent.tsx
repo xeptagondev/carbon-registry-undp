@@ -149,7 +149,8 @@ const StepperComponent = (props: any) => {
         duration: 4,
         style: { textAlign: "right", marginRight: 15, marginTop: 10 },
       });
-      setLoading(true);
+      // Back to the form (was true, which left a spinner and lost the unsaved report).
+      setLoading(false);
     }
   };
 

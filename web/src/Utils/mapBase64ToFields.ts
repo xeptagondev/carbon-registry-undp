@@ -1,3 +1,5 @@
+import { safeHref } from './safeHref';
+
 export const mapBase64ToFields = (fileUrls: string[]) => {
   let fileObjs: any[] = [];
 
@@ -11,7 +13,7 @@ export const mapBase64ToFields = (fileUrls: string[]) => {
         uid: name,
         name: name,
         status: 'done',
-        url: item,
+        url: safeHref(item),
       };
       return tempObj;
     });

@@ -35,6 +35,8 @@ services:
       LOCATION_SERVICE: FILE
       ASYNC_OPERATIONS_TYPE: Database
       DOMAIN_MAP: "true"
+      # Import the seed users/organisations mounted below (insert-only).
+      SEED_USERS_CSV: "true"
     volumes:
       - filestore:/app/backend/services/public
       - ./scripts/seed-data/users.csv:/app/backend/services/users.csv:Z
@@ -104,6 +106,7 @@ services:
         REACT_APP_COUNTRY_CODE: ${REACT_APP_COUNTRY_CODE}
         REACT_APP_MAP_TYPE: ${REACT_APP_MAP_TYPE}
         REACT_APP_MAPBOXGL_ACCESS_TOKEN: ${REACT_APP_MAPBOXGL_ACCESS_TOKEN}
+        VITE_APP_HOTJAR_ID: ${VITE_APP_HOTJAR_ID:-}
     ports:
       - "${WEB_PORT}:${WEB_PORT}"
     depends_on:

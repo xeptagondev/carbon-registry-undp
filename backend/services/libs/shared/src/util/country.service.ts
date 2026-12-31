@@ -58,10 +58,15 @@ export class CountryService {
   }
 
   async getCountryList(query: QueryDto) {
+    this.helperService.assertSortKey(query?.sort, this.countryRepo.metadata);
     const resp = await this.countryRepo
       .createQueryBuilder()
       .select(['"alpha2"', '"name"'])
-      .where(this.helperService.generateWhereSQL(query, undefined))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        undefined,
+        this.countryRepo.metadata
+      ))
       .orderBy(query?.sort?.key && `"${query?.sort?.key}"`, query?.sort?.order)
       .offset(query.size * query.page - query.size)
       .limit(query.size)
@@ -82,10 +87,15 @@ export class CountryService {
   }
 
   async getRegionList(query: QueryDto) {
+    this.helperService.assertSortKey(query?.sort, this.regionRepo.metadata);
     const resp = await this.regionRepo
       .createQueryBuilder()
       .select(['"regionName"', '"lang"'])
-      .where(this.helperService.generateWhereSQL(query, undefined))
+      .where(...this.helperService.generateWhereClause(
+        query,
+        undefined,
+        this.regionRepo.metadata
+      ))
       .orderBy(query?.sort?.key && `"${query?.sort?.key}"`, query?.sort?.order)
       .offset(query.size * query.page - query.size)
       .limit(query.size)

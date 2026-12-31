@@ -297,12 +297,13 @@ export class ProjectSafeguardsQueryService {
 
     // The developer's CASL condition (companyId) arrives through here, which is what keeps one
     // developer out of another's registers without this method knowing about it.
-    const where = this.helperService.generateWhereSQL(
+    const where = this.helperService.generateWhereClause(
       query,
       this.helperService.parseMongoQueryToSQLWithTable(REGISTER_VIEW, abilityCondition),
+      this.registerRepo.metadata,
       REGISTER_VIEW
     );
-    if (where) qb.where(where);
+    if (where[0]) qb.where(...where);
 
     // A certifier's scope is the project's assignment, not a company match: the record carries
     // the DEVELOPER's companyId, so comparing on it would hide exactly the registers a certifier

@@ -5,7 +5,11 @@ import { In, LessThan, Like, MoreThanOrEqual, Repository } from "typeorm";
 import { CadTrustSyncRecordEntity } from "../entities/cadtrust.sync.record.entity";
 import { CadTrustLocalEntityType } from "../enum/cadtrust.local.entity.type.enum";
 import { CadTrustResourceType } from "../enum/cadtrust.resource.type.enum";
-import { CadTrustSyncStatus } from "../enum/cadtrust.sync.status.enum";
+import {
+  CADTRUST_STAGED_STATUSES,
+  CadTrustSyncStatus,
+  isStagedOnNode,
+} from "../enum/cadtrust.sync.status.enum";
 import { CadTrustReconcilePass, entityTypesForPass } from "./reconcile-scope";
 
 /** Identifies one local record's mapping to one CAD Trust resource. */
@@ -58,7 +62,7 @@ export class CadTrustSyncRecordService {
       where: {
         localEntityType,
         cadTrustEntityType,
-        syncStatus: In([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMITTED]),
+        syncStatus: In([...CADTRUST_STAGED_STATUSES, CadTrustSyncStatus.COMMITTED]),
       },
       order: { id: "ASC" },
     });
@@ -85,7 +89,7 @@ export class CadTrustSyncRecordService {
       where: {
         localEntityType,
         localId: Like(`${refId}-%`),
-        syncStatus: In([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMITTED]),
+        syncStatus: In([...CADTRUST_STAGED_STATUSES, CadTrustSyncStatus.COMMITTED]),
       },
       order: { id: "DESC" },
     });
@@ -108,7 +112,7 @@ export class CadTrustSyncRecordService {
   async isAlreadySynced(key: CadTrustSyncKey): Promise<boolean> {
     const record = await this.find(key);
     return (
-      record?.syncStatus === CadTrustSyncStatus.STAGED ||
+      isStagedOnNode(record?.syncStatus) ||
       record?.syncStatus === CadTrustSyncStatus.COMMITTED
     );
   }
@@ -181,18 +185,24 @@ export class CadTrustSyncRecordService {
     return this.syncRecordRepo.save(record);
   }
 
-  /** Flips every currently-staged row to committed after a successful commit. */
+  /**
+   * Flips every row waiting on the node (STAGED, or COMMIT_FAILED from an earlier
+   * failed commit) to committed after a successful commit.
+   */
   async markAllStagedAsCommitted(): Promise<number> {
     const now = Date.now();
     const result = await this.syncRecordRepo.update(
-      { syncStatus: CadTrustSyncStatus.STAGED },
+      { syncStatus: In(CADTRUST_STAGED_STATUSES) },
       { syncStatus: CadTrustSyncStatus.COMMITTED, updateTime: now, lastError: null }
     );
     return result.affected ?? 0;
   }
 
   /**
-   * Marks every currently-staged row failed — used when a commit itself fails.
+   * Marks every row waiting on the node COMMIT_FAILED — used when a commit itself fails.
+   * Not FAILED: the records are still staged, and reconcile re-stages FAILED rows, which
+   * would publish them twice. Rows already COMMIT_FAILED are included so their
+   * `attemptCount` keeps rising across consecutive commit failures.
    *
    * Unlike `markFailed`, this is a bulk `UPDATE`, so it increments `attemptCount` via a raw SQL
    * expression (`"attemptCount" + 1`, the same pattern `CounterService.incrementCount` already
@@ -206,9 +216,9 @@ export class CadTrustSyncRecordService {
     const result = await this.syncRecordRepo
       .createQueryBuilder()
       .update()
-      .where({ syncStatus: CadTrustSyncStatus.STAGED })
+      .where({ syncStatus: In(CADTRUST_STAGED_STATUSES) })
       .set({
-        syncStatus: CadTrustSyncStatus.FAILED,
+        syncStatus: CadTrustSyncStatus.COMMIT_FAILED,
         lastError: this.describe(error),
         updateTime: now,
         attemptCount: () => '"attemptCount" + 1',
@@ -341,8 +351,16 @@ export class CadTrustSyncRecordService {
     });
   }
 
+  /** True while any record is staged but its commit failed, so a commit is still owed. */
+  async hasCommitOwed(): Promise<boolean> {
+    const count = await this.syncRecordRepo.count({
+      where: { syncStatus: CadTrustSyncStatus.COMMIT_FAILED },
+    });
+    return count > 0;
+  }
+
   /**
-   * Every currently-FAILED sync record whose `attemptCount` has reached `threshold` —
+   * Every FAILED or COMMIT_FAILED sync record whose `attemptCount` has reached `threshold` —
    * `CadTrustCommitHandler` uses this to escalate a run of consecutive commit failures from
    * "routine, the reconcile timer will retry it" to "an operator should look at this," since CAD
    * Trust's own "pending commit" guard is not always self-resolving (see the handler's doc).
@@ -351,7 +369,10 @@ export class CadTrustSyncRecordService {
    */
   async findStuckFailures(threshold: number): Promise<CadTrustSyncRecordEntity[]> {
     return this.syncRecordRepo.find({
-      where: { syncStatus: CadTrustSyncStatus.FAILED, attemptCount: MoreThanOrEqual(threshold) },
+      where: {
+        syncStatus: In([CadTrustSyncStatus.FAILED, CadTrustSyncStatus.COMMIT_FAILED]),
+        attemptCount: MoreThanOrEqual(threshold),
+      },
     });
   }
 

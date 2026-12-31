@@ -29,7 +29,8 @@ describe("ProjectManagementService", () => {
       }),
     };
     helperService = {
-      generateWhereSQL: jest.fn(),
+      generateWhereClause: jest.fn().mockReturnValue(["", {}]),
+      assertSortKey: jest.fn(),
       parseMongoQueryToSQLWithTable: jest.fn(),
       generateSortCol: jest.fn((col: string) => `"${col}"`),
     };

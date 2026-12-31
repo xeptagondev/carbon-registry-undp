@@ -371,15 +371,16 @@ export class RiskProfileItemService {
 
     const qb = this.repoFor(resolved).createQueryBuilder(table);
 
-    const where = this.helperService.generateWhereSQL(
+    const where = this.helperService.generateWhereClause(
       dto,
       this.helperService.parseMongoQueryToSQLWithTable(table, abilityCondition),
+      this.repoFor(resolved).metadata,
       table
     );
-    // Parenthesised: generateWhereSQL returns a bare "a or b" for a filterOr search, and
+    // Parenthesised: generateWhereClause returns a bare "a or b" for a filterOr search, and
     // AND binds tighter than OR, so unwrapped the version condition below could attach to
     // only the last term and rows from other versions would match the search.
-    if (where) qb.where(`(${where})`);
+    if (where[0]) qb.where(`(${where[0]})`, where[1]);
 
     // Scoped to one version always, and to active items unless the editor's "Show
     // archived" toggle is on. Bound parameters rather than interpolation, so neither can

@@ -179,15 +179,20 @@ export class CooperativeApproachService {
     abilityCondition: string
   ): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.cooperativeApproachRepo.metadata
+    );
     const resp = await this.cooperativeApproachRepo
       .createQueryBuilder("cooperative_approach")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "cooperative_approach",
             abilityCondition
           ),
+          this.cooperativeApproachRepo.metadata,
           "cooperative_approach"
         )
       )

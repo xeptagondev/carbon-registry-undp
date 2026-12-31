@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 /* eslint-disable no-use-before-define */
 import { useState, useEffect, useRef } from "react";
+import { safeHref } from "../../Utils/safeHref";
 import {
   Row,
   Col,
@@ -246,7 +247,7 @@ const ProjectDetailsViewComponent = (props: any) => {
         <Col span={12} className="field-key">
           <a
             target="_blank"
-            href={filePath}
+            href={safeHref(filePath)}
             rel="noopener noreferrer"
             className="file-name"
           >
@@ -256,7 +257,7 @@ const ProjectDetailsViewComponent = (props: any) => {
         <Col span={12} className="field-value">
           <a
             target="_blank"
-            href={filePath}
+            href={safeHref(filePath)}
             rel="noopener noreferrer"
             className="file-name"
           >
@@ -461,6 +462,8 @@ const ProjectDetailsViewComponent = (props: any) => {
       }
     } catch (error: any) {
       setSlcfActionModalVisible(false);
+      // Back to the page; otherwise the full-page spinner stays until a reload.
+      setLoadingAll(false);
       message.open({
         type: "error",
         content: t("projectDetailsView:somethingWentWrong"),
@@ -494,6 +497,8 @@ const ProjectDetailsViewComponent = (props: any) => {
         }, defaultTimeoutForInfApprove);
       }
     } catch (error: any) {
+      // Back to the page; otherwise the full-page spinner stays until a reload.
+      setLoadingAll(false);
       message.open({
         type: "error",
         content: t("projectDetailsView:somethingWentWrong"),
@@ -1045,7 +1050,7 @@ const ProjectDetailsViewComponent = (props: any) => {
                     return (
                       <div style={{ marginBottom: 2 }}>
                         <a
-                          href={fValue}
+                          href={safeHref(fValue)}
                           target="_blank"
                           rel="noopener noreferrer"
                         >

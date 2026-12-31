@@ -4,6 +4,7 @@ import { handler as cadTrustAsyncHandler } from "./async-operations-handler/cadt
 import { handler as importHandler } from "./data-importer/handler";
 import { handler as aefRolloverHandler } from "./aef-rollover/handler";
 import * as setupHandler from "@app/shared/setup/handler";
+import { seedFromCsvIfEnabled } from "@app/shared/setup/seed-csv";
 import { CadTrustSyncEnqueueService } from "@app/shared/cadtrust-sync/cadtrust-sync.enqueue.service";
 import { NationalAPIModule } from "./national-api/national.api.module";
 import { join } from "path";
@@ -66,17 +67,14 @@ async function bootstrap() {
 
     const app = await buildNestApp(module, "/" + httpPath);
     if (moduleName == "national-api") {
-      if (fs.existsSync("organisations.csv")) {
-        const orgs = await fs.readFileSync("organisations.csv", "utf8");
-        console.log("Inserting orgs", orgs);
-        await setupHandler.handler({ type: "IMPORT_ORG", body: orgs });
-      }
-
-      if (fs.existsSync("users.csv")) {
-        const users = await fs.readFileSync("users.csv", "utf8");
-        console.log("Inserting users", users);
-        await setupHandler.handler({ type: "IMPORT_USERS", body: users });
-      }
+      // Seeds default organisations and users only when SEED_USERS_CSV=true
+      // (insert-only). See seed-csv.ts.
+      await seedFromCsvIfEnabled(process.env, {
+        exists: (p) => fs.existsSync(p),
+        read: (p) => fs.readFileSync(p, "utf8"),
+        run: (event) => setupHandler.handler(event),
+        log: (m) => console.log(m),
+      });
 
       const staticPath = join(__dirname, "..", "public");
       console.log("Static file path:", staticPath);

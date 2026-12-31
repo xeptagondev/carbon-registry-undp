@@ -5,7 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { AsyncActionType } from "../../enum/async.action.type.enum";
 import { CadTrustLocalEntityType } from "../../enum/cadtrust.local.entity.type.enum";
 import { CadTrustResourceType } from "../../enum/cadtrust.resource.type.enum";
-import { CadTrustSyncStatus } from "../../enum/cadtrust.sync.status.enum";
+import { CadTrustSyncStatus, isStagedOnNode } from "../../enum/cadtrust.sync.status.enum";
 import { CadTrustRegistryProfileService } from "../cadtrust-registry-profile.service";
 import { CadTrustSyncKey, CadTrustSyncRecordService } from "../cadtrust-sync-record.service";
 import { CadTrustSyncHandler } from "./cadtrust-sync.handler";
@@ -174,7 +174,7 @@ export class CadTrustBootstrapHandler extends CadTrustSyncHandler {
     if (existing?.syncStatus === CadTrustSyncStatus.COMMITTED) {
       return false;
     }
-    if (existing?.syncStatus === CadTrustSyncStatus.STAGED) {
+    if (isStagedOnNode(existing?.syncStatus)) {
       // Staged on a previous run, but the commit that would have published it never actually
       // went through (see CadTrustCommitHandler for the historical reason why). Don't re-stage
       // — that would duplicate the record on the node — just signal that a commit is still owed.
@@ -217,7 +217,7 @@ export class CadTrustBootstrapHandler extends CadTrustSyncHandler {
     if (existing?.syncStatus === CadTrustSyncStatus.COMMITTED) {
       return false;
     }
-    if (existing?.syncStatus === CadTrustSyncStatus.STAGED) {
+    if (isStagedOnNode(existing?.syncStatus)) {
       this.logger.log(
         `CAD Trust methodology "${input.methodologyCode}" is already staged but not yet committed; retrying the commit.`
       );

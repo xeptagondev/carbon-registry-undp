@@ -106,7 +106,8 @@ export class OrganisationDto {
         c.companyRole
       )
   )
-  @IsUrl()
+  // http(s) only: the website is rendered as a link, and javascript: would run there.
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true })
   @IsOptional()
   @ApiPropertyOptional()
   website: string;

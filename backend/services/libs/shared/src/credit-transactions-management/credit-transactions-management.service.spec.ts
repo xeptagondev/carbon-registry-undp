@@ -62,7 +62,8 @@ describe("CreditTransactionsManagementService", () => {
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
     const helperService: any = {
-      generateWhereSQL: jest.fn().mockReturnValue(undefined),
+      generateWhereClause: jest.fn().mockReturnValue(["", {}]),
+      assertSortKey: jest.fn(),
     };
     // getCreditBlockHistoryTree's dependencies - stubbed here with plain
     // jest.fn()s, configured per-test below (ledger versions, the queried

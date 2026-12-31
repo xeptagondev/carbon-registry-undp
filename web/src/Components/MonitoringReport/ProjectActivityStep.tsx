@@ -198,11 +198,10 @@ export const ProjectActivityStep = (props: CustomStepsProps) => {
                 additionalDocuments: await (async function () {
                   const base64Docs: string[] = [];
 
-                  if (
-                    values?.optionalImages &&
-                    values?.optionalImages.length > 0
-                  ) {
-                    const docs = values.optionalImages;
+                  // This location's own upload field. It used to read values.optionalImages
+                  // (location 1's files), which replaced every extra location's documents.
+                  if (item?.uploadImages && item?.uploadImages.length > 0) {
+                    const docs = item.uploadImages;
                     for (let i = 0; i < docs.length; i++) {
                       if (docs[i]?.originFileObj === undefined) {
                         base64Docs.push(docs[i]?.url);

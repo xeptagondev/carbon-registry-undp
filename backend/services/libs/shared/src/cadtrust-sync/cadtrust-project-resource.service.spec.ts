@@ -804,6 +804,17 @@ describe("CadTrustProjectResourceService", () => {
       expect(result).toEqual({ cadTrustId: "cadt-validation-cached", commitOwed: true });
     });
 
+    it("treats COMMIT_FAILED like STAGED: commit owed, never re-staged (H10)", async () => {
+      const { service, stageValidation } = buildService({
+        validationSyncStatus: CadTrustSyncStatus.COMMIT_FAILED,
+      });
+
+      const result = await service.ensureValidation(VALIDATION_PROPS as any);
+
+      expect(stageValidation).not.toHaveBeenCalled();
+      expect(result).toEqual({ cadTrustId: "cadt-validation-cached", commitOwed: true });
+    });
+
     it("marks FAILED (with the snapshot already recorded) and returns undefined when the project is not yet synced", async () => {
       const { service, syncRecords, stageValidation } = buildService({ validationProjectId: undefined });
 

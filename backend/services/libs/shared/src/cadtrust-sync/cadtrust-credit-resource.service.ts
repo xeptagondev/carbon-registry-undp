@@ -11,7 +11,7 @@ import { CreditTransactionsEntity } from "../entities/credit.transactions.entity
 import { AccountType } from "../enum/account.type.enum";
 import { CadTrustLocalEntityType } from "../enum/cadtrust.local.entity.type.enum";
 import { CadTrustResourceType } from "../enum/cadtrust.resource.type.enum";
-import { CadTrustSyncStatus } from "../enum/cadtrust.sync.status.enum";
+import { CadTrustSyncStatus, isStagedOnNode } from "../enum/cadtrust.sync.status.enum";
 import { CreditTransactionStatusEnum } from "../enum/credit.transaction.status.enum";
 import { CreditTransactionSubTypesEnum } from "../enum/credit.transaction.sub.types.enum";
 import { CreditTransactionTypesEnum } from "../enum/credit.transaction.types.enum";
@@ -403,7 +403,7 @@ export class CadTrustCreditResourceService {
 
     const existing = await this.syncRecords.find(key);
 
-    if (existing?.syncStatus === CadTrustSyncStatus.STAGED && existing.cadTrustId) {
+    if (isStagedOnNode(existing?.syncStatus) && existing.cadTrustId) {
       // Staged on a previous run whose commit never went through — don't re-stage, just retry
       // the commit. Same three-way logic every other ensureX in this module uses, via
       // existingSync() — reimplemented directly here rather than reusing that helper, because its

@@ -1,5 +1,6 @@
 import { CadTrustLocalEntityType } from "../enum/cadtrust.local.entity.type.enum";
 import { CadTrustResourceType } from "../enum/cadtrust.resource.type.enum";
+import { In } from "typeorm";
 import { CadTrustSyncStatus } from "../enum/cadtrust.sync.status.enum";
 import { CadTrustSyncRecordService } from "./cadtrust-sync-record.service";
 
@@ -27,6 +28,7 @@ function buildService(existing: any = null, rawMany: any[] = [], findMany: any[]
     create: jest.fn((row: any) => row),
     save: jest.fn(async (row: any) => row),
     update: jest.fn(async () => ({ affected: 2 })),
+    count: jest.fn(async () => 0),
     createQueryBuilder: jest.fn(() => queryBuilder),
   };
   const logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() };
@@ -55,8 +57,21 @@ describe("CadTrustSyncRecordService", () => {
     });
   });
 
+  describe("hasCommitOwed", () => {
+    it("is true only while some record is COMMIT_FAILED", async () => {
+      const { service, repo } = buildService();
+      expect(await service.hasCommitOwed()).toBe(false);
+      expect(repo.count).toHaveBeenCalledWith({
+        where: { syncStatus: CadTrustSyncStatus.COMMIT_FAILED },
+      });
+
+      repo.count.mockResolvedValueOnce(3);
+      expect(await service.hasCommitOwed()).toBe(true);
+    });
+  });
+
   describe("isAlreadySynced", () => {
-    it.each([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMITTED])(
+    it.each([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMIT_FAILED, CadTrustSyncStatus.COMMITTED])(
       "is true for %s, so a re-delivered action is skipped",
       async (syncStatus) => {
         const { service } = buildService({ ...KEY, syncStatus });
@@ -288,25 +303,28 @@ describe("CadTrustSyncRecordService", () => {
   });
 
   describe("bulk transitions used by the commit handler", () => {
-    it("moves every staged row to committed", async () => {
+    it("moves every row waiting on the node (STAGED and COMMIT_FAILED) to committed", async () => {
       const { service, repo } = buildService();
 
       expect(await service.markAllStagedAsCommitted()).toBe(2);
       expect(repo.update).toHaveBeenCalledWith(
-        { syncStatus: CadTrustSyncStatus.STAGED },
+        { syncStatus: In([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMIT_FAILED]) },
         expect.objectContaining({ syncStatus: CadTrustSyncStatus.COMMITTED })
       );
     });
 
-    it("moves every staged row to failed when a commit fails, incrementing attemptCount", async () => {
+    it("marks every row waiting on the node COMMIT_FAILED (not FAILED) when a commit fails, incrementing attemptCount", async () => {
       const { service, queryBuilder } = buildService();
 
       expect(await service.markAllStagedAsFailed(new Error("commit failed"))).toBe(2);
       expect(queryBuilder.update).toHaveBeenCalled();
-      expect(queryBuilder.where).toHaveBeenCalledWith({ syncStatus: CadTrustSyncStatus.STAGED });
+      // Rows already COMMIT_FAILED are included so attemptCount keeps rising.
+      expect(queryBuilder.where).toHaveBeenCalledWith({
+        syncStatus: In([CadTrustSyncStatus.STAGED, CadTrustSyncStatus.COMMIT_FAILED]),
+      });
       expect(queryBuilder.set).toHaveBeenCalledWith(
         expect.objectContaining({
-          syncStatus: CadTrustSyncStatus.FAILED,
+          syncStatus: CadTrustSyncStatus.COMMIT_FAILED,
           attemptCount: expect.any(Function),
         })
       );
@@ -317,13 +335,16 @@ describe("CadTrustSyncRecordService", () => {
   });
 
   describe("findStuckFailures", () => {
-    it("returns FAILED records whose attemptCount has reached the threshold", async () => {
+    it("returns FAILED and COMMIT_FAILED records whose attemptCount has reached the threshold", async () => {
       const stuck = [{ localId: "0042" }];
       const { service, repo } = buildService(null, [], stuck);
 
       expect(await service.findStuckFailures(6)).toBe(stuck);
       expect(repo.find).toHaveBeenCalledWith({
-        where: { syncStatus: CadTrustSyncStatus.FAILED, attemptCount: expect.anything() },
+        where: {
+          syncStatus: In([CadTrustSyncStatus.FAILED, CadTrustSyncStatus.COMMIT_FAILED]),
+          attemptCount: expect.anything(),
+        },
       });
     });
 

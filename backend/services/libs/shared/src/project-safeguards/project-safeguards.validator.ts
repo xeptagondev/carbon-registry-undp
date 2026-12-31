@@ -16,6 +16,7 @@ import {
   SesRiskState,
 } from "../enum/project.ses.enum";
 import { isValidRiskRating } from "../constants/risk.significance.matrix";
+import { isScriptUrl } from "../util/safe-link";
 import {
   SesRegisterPayload,
   SesVerificationPayload,
@@ -182,6 +183,10 @@ export class ProjectSafeguardsValidator {
       this.assertEnum(item?.docType, EvidenceDocType, `${evidenceWhere} document type`);
       this.assertEnum(item?.producedBy, EvidenceProducer, `${evidenceWhere} producer`);
       this.assertEnum(item?.visibility, EvidenceVisibility, `${evidenceWhere} visibility`);
+      // The link is free text (not always a URL), so only script schemes are refused.
+      if (isScriptUrl(item?.externalUrl) || isScriptUrl(item?.storageKey)) {
+        this.reject(`${evidenceWhere} link must be a web address.`);
+      }
     });
   }
 

@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
+import { randomBytes, randomInt } from "crypto";
 import e from "express";
 import { QueryDto } from "../dto/query.dto";
 import { StatList } from "../dto/stat.list.dto";
@@ -9,6 +10,27 @@ import { ConfigService } from "@nestjs/config";
 import { I18nService } from "nestjs-i18n";
 import { programmeStatusRequestDto } from "../dto/programmeStatus.request.dto";
 import { Integer } from "ion-js/dist/commonjs/es6/dom";
+import { EntityMetadata, ObjectLiteral } from "typeorm";
+import { ColumnMetadata } from "typeorm/metadata/ColumnMetadata";
+import { COLUMN_KEY_PATTERN, SORT_COL_PATTERN } from "./sql-identifier";
+
+/**
+ * The entity (or entities, for a query that joins without a table prefix)
+ * whose columns a client filter may reference. Pass the query's repository
+ * metadata, e.g. `this.userRepo.metadata`.
+ */
+export type FilterColumns = EntityMetadata | EntityMetadata[];
+
+/**
+ * A WHERE clause with every client-supplied value bound as a named parameter
+ * (`:flt_0`, `:flt_1`, ...) instead of being written into the SQL text.
+ * Spread it into a query builder: `qb.where(...clause)`.
+ */
+export type WhereClause = [sql: string, params: ObjectLiteral];
+
+interface BindContext {
+  params: ObjectLiteral;
+}
 
 @Injectable()
 export class HelperService {
@@ -50,25 +72,174 @@ export class HelperService {
     return value;
   }
 
+  // Everything a client can influence in a filter (key, operation,
+  // keyOperation, value) is either checked against an allowlist or escaped
+  // here; none of it may reach the SQL text as-is.
+  private static readonly ALLOWED_OPERATORS = [
+    "=",
+    "!=",
+    "<>",
+    ">",
+    "<",
+    ">=",
+    "<=",
+    "like",
+    "not like",
+    "ilike",
+    "not ilike",
+    "in",
+    "not in",
+    "any",
+    "@>",
+  ];
+  // Never filterable or sortable: password LIKE 'a%' would leak a value one
+  // character at a time. select: false columns are excluded as well.
+  private static readonly SENSITIVE_COLUMNS = new Set([
+    "password",
+    "apiKey",
+    "token",
+  ]);
+  private static readonly JSON_TYPES = new Set(["json", "jsonb", "simple-json"]);
+  private readonly allowedColumnCache = new WeakMap<
+    EntityMetadata,
+    Map<string, ColumnMetadata>
+  >();
+  private static readonly ALLOWED_KEY_OPERATIONS = [
+    "LOWER",
+    "UPPER",
+    "CARDINALITY",
+  ];
+
+  private invalidFilter(what: string): never {
+    throw new HttpException(`Invalid filter ${what}`, HttpStatus.BAD_REQUEST);
+  }
+
+  private escapeLiteral(value: any): string {
+    return String(value).replace(/'/g, "''");
+  }
+
+  // Columns of one entity that a client may filter on, keyed by both the
+  // database name (what ends up in the SQL) and the property name.
+  private allowedColumnsOf(metadata: EntityMetadata): Map<string, ColumnMetadata> {
+    let allowed = this.allowedColumnCache.get(metadata);
+    if (!allowed) {
+      allowed = new Map();
+      for (const c of metadata.columns) {
+        if (c.isSelect === false) continue;
+        if (
+          HelperService.SENSITIVE_COLUMNS.has(c.propertyName) ||
+          HelperService.SENSITIVE_COLUMNS.has(c.databaseName)
+        ) {
+          continue;
+        }
+        allowed.set(c.databaseName, c);
+        allowed.set(c.propertyName, c);
+      }
+      this.allowedColumnCache.set(metadata, allowed);
+    }
+    return allowed;
+  }
+
+  /**
+   * Throws 400 unless `col` is a client-usable column of the given entity
+   * (not hidden with select: false, not on the sensitive list). For sort keys
+   * that are built into ORDER BY by hand, e.g. `"user"."${key}"`.
+   */
+  public assertColumnAllowed(col: string, columns: FilterColumns, what = "sort key") {
+    this.validateKey(col, columns, what);
+  }
+
+  /**
+   * Throws 400 unless the sort key is a client-usable column of the entity or
+   * one of `extraKeys` (aliases the endpoint maps itself, e.g. totals).
+   */
+  public assertSortKey(
+    sort: { key?: string } | undefined | null,
+    columns: FilterColumns,
+    extraKeys: readonly string[] = []
+  ) {
+    const key = sort?.key;
+    if (key === undefined || key === null || key === "") {
+      return;
+    }
+    if (extraKeys.includes(key)) {
+      return;
+    }
+    this.validateKey(key, columns, "sort key");
+  }
+
+  private validateKey(col: any, columns: FilterColumns, what = "filter key"): string {
+    if (typeof col !== "string" || !COLUMN_KEY_PATTERN.test(col)) {
+      throw new HttpException(`Invalid ${what}`, HttpStatus.BAD_REQUEST);
+    }
+    if (!columns || (Array.isArray(columns) && columns.length === 0)) {
+      // Programming error: every caller must say which entity it queries.
+      throw new Error("generateWhereClause called without column metadata");
+    }
+    const [base, jsonPath] = col.split("->>");
+    let column: ColumnMetadata | undefined;
+    for (const m of Array.isArray(columns) ? columns : [columns]) {
+      column = this.allowedColumnsOf(m).get(base);
+      if (column) break;
+    }
+    if (
+      !column ||
+      (jsonPath !== undefined && !HelperService.JSON_TYPES.has(String(column.type)))
+    ) {
+      throw new HttpException(
+        `Invalid ${what} "${col.slice(0, 64)}"`,
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    return col;
+  }
+
+  private validateOperation(operation: any): string {
+    const op =
+      typeof operation === "string"
+        ? operation.trim().replace(/\s+/g, " ").toLowerCase()
+        : undefined;
+    if (!op || !HelperService.ALLOWED_OPERATORS.includes(op)) {
+      this.invalidFilter("operation");
+    }
+    return op;
+  }
+
+  private validateKeyOperation(keyOperation: any): string {
+    const fn = typeof keyOperation === "string" ? keyOperation.toUpperCase() : "";
+    if (!HelperService.ALLOWED_KEY_OPERATIONS.includes(fn)) {
+      this.invalidFilter("keyOperation");
+    }
+    return fn;
+  }
+
   private prepareValue(value: any, table?: string, toLower?: boolean) {
     if (value instanceof Array) {
-      return "(" + value.map((e) => `'${e}'`).join(",") + ")";
-    } else if (this.isQueryDto(value)) {
-      return this.generateWhereSQL(value, undefined, table);
+      return "(" + value.map((e) => `'${this.escapeLiteral(e)}'`).join(",") + ")";
     } else if (typeof value === "string") {
       if (value === "NULL") {
         return value;
       }
       if (toLower != true) {
-        return "'" + value + "'";
+        return "'" + this.escapeLiteral(value) + "'";
       } else {
-        return "LOWER('" + value + "')";
+        return "LOWER('" + this.escapeLiteral(value) + "')";
       }
+    } else if (value instanceof Date) {
+      return "'" + value.toISOString() + "'";
+    } else if (typeof value === "number") {
+      if (!Number.isFinite(value)) {
+        this.invalidFilter("value");
+      }
+      return value;
+    } else if (typeof value === "object" && value !== null) {
+      this.invalidFilter("value");
     }
     return value;
   }
 
-  private prepareKey(col: string, table?: string) {
+  private prepareKey(col: string, columns: FilterColumns, table?: string) {
+    this.validateKey(col, columns);
     let key;
     if (col.includes("->>")) {
       const parts = col.split("->>");
@@ -100,7 +271,13 @@ export class HelperService {
       return true;
   }
 
+  // Second check after SortEntry: sort keys become ORDER BY identifiers and
+  // cannot be bound (accepted shapes: SORT_COL_PATTERN).
+
   public generateSortCol(col: string) {
+    if (typeof col !== "string" || !SORT_COL_PATTERN.test(col)) {
+      throw new HttpException("Invalid sort key", HttpStatus.BAD_REQUEST);
+    }
     if (col.includes("->>")) {
       const parts = col.split("->>");
       return `"${parts[0]}"->>'${parts[1]}'`;
@@ -118,12 +295,15 @@ export class HelperService {
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "abcdefghijklmnopqrstuvwxyz0123456789@$";
 
     for (let i = 1; i <= 8; i++) {
-      var char = Math.floor(Math.random() * str.length + 1);
-
-      pass += str.charAt(char);
+      pass += str.charAt(randomInt(str.length));
     }
 
     return pass;
+  }
+
+  // Unguessable token for password-reset links (256 bits, URL safe).
+  public generateSecureToken() {
+    return randomBytes(32).toString("hex");
   }
 
   public formatReqMessagesString(langTag: string, vargs: any[]) {
@@ -312,12 +492,88 @@ export class HelperService {
     return sql;
   }
 
-  public generateWhereSQL(
+  // Binds one value as a named parameter and returns its placeholder. The
+  // literal string "NULL" and null keep their old meaning (SQL NULL).
+  private bindValue(ctx: BindContext, value: any, toLower = false): string {
+    if (value === null || value === "NULL") {
+      return "NULL";
+    }
+    const name = `flt_${Object.keys(ctx.params).length}`;
+    if (value instanceof Array) {
+      if (value.length === 0) {
+        this.invalidFilter("value");
+      }
+      for (const v of value) {
+        this.assertScalar(v);
+      }
+      ctx.params[name] = value;
+      return `(:...${name})`;
+    }
+    this.assertScalar(value);
+    ctx.params[name] = value;
+    return toLower && typeof value === "string" ? `LOWER(:${name})` : `:${name}`;
+  }
+
+  private assertScalar(value: any) {
+    if (
+      value === undefined ||
+      (typeof value === "number" && !Number.isFinite(value)) ||
+      (typeof value === "object" && value !== null && !(value instanceof Date))
+    ) {
+      this.invalidFilter("value");
+    }
+  }
+
+  private buildFilterSQL(
+    ctx: BindContext,
+    e: any,
+    columns: FilterColumns,
+    table?: string
+  ): string {
+    if (this.isQueryDto(e.value)) {
+      return `(${this.buildWhere(ctx, e.value, undefined, columns, table)})`;
+    }
+    const operation = this.validateOperation(e.operation);
+    if (operation === "any") {
+      return `${this.bindValue(ctx, e.value)} = ANY(${this.prepareKey(
+        e.key,
+        columns,
+        table
+      )})`;
+    }
+    if (
+      (operation === "in" || operation === "not in") &&
+      !(e.value instanceof Array)
+    ) {
+      this.invalidFilter("value");
+    }
+    if (e.keyOperation) {
+      return `${this.validateKeyOperation(e.keyOperation)}(${this.prepareKey(
+        e.key,
+        columns,
+        table
+      )}) ${operation} ${this.bindValue(ctx, e.value, true)}`;
+    } else if (this.isLower(e.key) && typeof e.value === "string") {
+      return `LOWER(${this.prepareKey(e.key, columns, table)}) ${operation} ${this.bindValue(
+        ctx,
+        e.value,
+        true
+      )}`;
+    }
+    return `${this.prepareKey(e.key, columns, table)} ${operation} ${this.bindValue(
+      ctx,
+      e.value
+    )}`;
+  }
+
+  private buildWhere(
+    ctx: BindContext,
     query: QueryDto,
     extraSQL: string,
+    columns: FilterColumns,
     table?: string,
     ignoreCol?: string[]
-  ) {
+  ): string {
     let sql = "";
     if (query.filterAnd) {
       if (ignoreCol) {
@@ -326,28 +582,7 @@ export class HelperService {
         );
       }
       sql += query.filterAnd
-        .map((e) => {
-          if (this.isQueryDto(e.value)) {
-            return `(${this.prepareValue(e.value, table)})`;
-          } else if (e.operation === "ANY") {
-            return `${this.prepareValue(
-              e.value,
-              table
-            )} = ANY(${this.prepareKey(e.key, table)})`;
-          } else if (e.keyOperation) {
-            return `${e.keyOperation}(${this.prepareKey(e.key, table)}) ${
-              e.operation
-            } ${this.prepareValue(e.value, table, true)}`;
-          } else if (this.isLower(e.key) && typeof e.value === "string") {
-            return `LOWER(${this.prepareKey(e.key, table)}) ${
-              e.operation
-            } ${this.prepareValue(e.value, table, true)}`;
-          } else {
-            return `${this.prepareKey(e.key, table)} ${
-              e.operation
-            } ${this.prepareValue(e.value, table)}`;
-          }
-        })
+        .map((e) => this.buildFilterSQL(ctx, e, columns, table))
         .join(" and ");
     }
     if (query.filterOr) {
@@ -357,28 +592,7 @@ export class HelperService {
         );
       }
       const orSQl = query.filterOr
-        .map((e) => {
-          if (this.isQueryDto(e.value)) {
-            return `(${this.prepareValue(e.value, table)})`;
-          } else if (e.operation === "ANY") {
-            return `${this.prepareValue(
-              e.value,
-              table
-            )} = ANY(${this.prepareKey(e.key, table)})`;
-          } else if (e.keyOperation) {
-            return `${e.keyOperation}(${this.prepareKey(e.key, table)}) ${
-              e.operation
-            } ${this.prepareValue(e.value, table, true)}`;
-          } else if (this.isLower(e.key) && typeof e.value === "string") {
-            return `LOWER(${this.prepareKey(e.key, table)}) ${
-              e.operation
-            } ${this.prepareValue(e.value, table, true)}`;
-          } else {
-            return `${this.prepareKey(e.key, table)} ${
-              e.operation
-            } ${this.prepareValue(e.value, table)}`;
-          }
-        })
+        .map((e) => this.buildFilterSQL(ctx, e, columns, table))
         .join(" or ");
       if (sql != "") {
         sql = `(${sql}) and (${orSQl})`;
@@ -396,6 +610,23 @@ export class HelperService {
     }
 
     return sql;
+  }
+
+  /**
+   * WHERE clause for a client filter: columns, operators and functions are
+   * allowlisted, values are bound. Parameter names are deterministic, which
+   * the analytics stats cache relies on.
+   */
+  public generateWhereClause(
+    query: QueryDto,
+    extraSQL: string,
+    columns: FilterColumns,
+    table?: string,
+    ignoreCol?: string[]
+  ): WhereClause {
+    const ctx: BindContext = { params: {} };
+    const sql = this.buildWhere(ctx, query, extraSQL, columns, table, ignoreCol);
+    return [sql, ctx.params];
   }
 
   public parseMongoQueryToSQL(mongoQuery, isNot = false, key = undefined) {

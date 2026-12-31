@@ -31,12 +31,17 @@ export class LocationService {
     query: QueryDto,
     abilityCondition: string
   ) {
+    this.helperService.assertSortKey(
+      query?.sort,
+      this.getLocationTypeRepo(locationType).metadata
+    );
     let dataQueryBuilder = this.getLocationTypeRepo(locationType)
       .createQueryBuilder()
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
-          this.helperService.parseMongoQueryToSQL(abilityCondition)
+          this.helperService.parseMongoQueryToSQL(abilityCondition),
+          this.getLocationTypeRepo(locationType).metadata
         )
       )
       .orderBy(

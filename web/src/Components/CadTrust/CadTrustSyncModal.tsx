@@ -57,6 +57,15 @@ const PILL_MOD: Record<CadTrustSyncStatus, string> = {
   STAGED: 'staged',
   PENDING: 'pending',
   FAILED: 'failed',
+  COMMIT_FAILED: 'failed',
+};
+
+const PILL_LABEL: Record<CadTrustSyncStatus, string> = {
+  COMMITTED: 'Committed',
+  STAGED: 'Staged',
+  PENDING: 'Pending',
+  FAILED: 'Failed',
+  COMMIT_FAILED: 'Commit failed',
 };
 
 const RELATIONSHIP_TYPES: CadTrustLocalEntityType[] = [
@@ -179,7 +188,7 @@ const CheckIcon = ({ size = 12 }: { size?: number }) => (
 const StatusPill = ({ status }: { status: CadTrustSyncStatus }) => (
   <span className={`cadtrust-sync-pill cadtrust-sync-pill--${PILL_MOD[status]}`}>
     <span className="cadtrust-sync-pill__dot" />
-    {status.charAt(0) + status.slice(1).toLowerCase()}
+    {PILL_LABEL[status] ?? status}
   </span>
 );
 
@@ -439,7 +448,9 @@ export const CadTrustSyncModal = ({
   const summary = useMemo(() => {
     const records = overview?.records ?? [];
     const committed = records.filter((r) => r.syncStatus === 'COMMITTED').length;
-    const failed = records.filter((r) => r.syncStatus === 'FAILED').length;
+    const failed = records.filter(
+      (r) => r.syncStatus === 'FAILED' || r.syncStatus === 'COMMIT_FAILED'
+    ).length;
     return {
       total: records.length,
       committed,

@@ -286,15 +286,17 @@ export class RiskProfileTemplateService {
 
   async query(query: QueryDto, abilityCondition: string): Promise<DataListResponseDto> {
     const skip = query.size * query.page - query.size;
+    this.helperService.assertSortKey(query?.sort, this.summaryRepo.metadata);
     const resp = await this.summaryRepo
       .createQueryBuilder("risk_profile_template_summary_view_entity")
       .where(
-        this.helperService.generateWhereSQL(
+        ...this.helperService.generateWhereClause(
           query,
           this.helperService.parseMongoQueryToSQLWithTable(
             "risk_profile_template_summary_view_entity",
             abilityCondition
           ),
+          this.summaryRepo.metadata,
           "risk_profile_template_summary_view_entity"
         )
       )
